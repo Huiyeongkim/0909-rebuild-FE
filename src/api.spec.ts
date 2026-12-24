@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, createProduct, listProducts, login, signup, uploadProductImage } from './api'
+import { ApiRequestError, applyForOperator, approveOperatorApplication, createProduct,
+  getMyOperatorApplication, getProduct, listOperatorApplications, listProducts, login, signup,
+  uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -73,6 +75,57 @@ it('상품 응답을 확인하고 서버 오류를 전달한다', async () => {
   expect(await listProducts()).toEqual([product])
   await expect(listProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   await expect(listProducts()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' })
+})
+
+it('선택한 상품의 단건 상세를 조회한다', async () => {
+  const product = {
+    id: 2, name: '컵', description: '설명', category: '생활',
+    thumbnailUrl: null, detailImageUrls: [], createdAt: '2026-12-24T00:00:00Z',
+    updatedAt: '2026-12-24T00:00:00Z',
+  }
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(product), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await getProduct(2)).toEqual(product)
+  expect(fetchMock).toHaveBeenCalledWith('/api/operator/products/2',
+    expect.objectContaining({ credentials: 'include' }))
+})
+
+it('운영자 신청과 관리자 승인에 CSRF 토큰을 보내고 응답을 검증한다', async () => {
+  const pending = { id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'PENDING',
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+  const approved = { ...pending, status: 'APPROVED' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'apply-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(pending), { status: 201 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(pending), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([pending]), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'approve-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(approved), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await applyForOperator()).toEqual(pending)
+  expect(await getMyOperatorApplication()).toEqual(pending)
+  expect(await listOperatorApplications()).toEqual([pending])
+  expect(await approveOperatorApplication(3)).toEqual(approved)
+
+  const [applyUrl, applyOptions] = fetchMock.mock.calls[1] as [string, RequestInit]
+  const [approveUrl, approveOptions] = fetchMock.mock.calls[5] as [string, RequestInit]
+  expect(applyUrl).toBe('/api/operator-applications')
+  expect(approveUrl).toBe('/api/admin/operator-applications/3/approval')
+  expect(applyOptions.credentials).toBe('include')
+  expect(approveOptions.credentials).toBe('include')
+  expect(new Headers(applyOptions.headers).get('X-CSRF-TOKEN')).toBe('apply-token')
+  expect(new Headers(approveOptions.headers).get('X-CSRF-TOKEN')).toBe('approve-token')
+})
+
+it('운영자 신청 응답의 상태와 필드를 검증한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'UNKNOWN',
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z',
+  }), { status: 200 })))
+
+  await expect(getMyOperatorApplication()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('상품과 이미지 변경 요청에 각각 CSRF 토큰을 보낸다', async () => {

@@ -1,4 +1,4 @@
-import type { Product, ProductImage, ProductInput, SignupResponse } from './types'
+import type { OperatorApplication, Product, ProductImage, ProductInput, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -49,6 +49,16 @@ function parseSignup(value: unknown): SignupResponse {
     return invalidResponse()
   }
   return value as unknown as SignupResponse
+}
+
+function parseOperatorApplication(value: unknown): OperatorApplication {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.memberId !== 'number'
+    || typeof value.memberEmail !== 'string'
+    || (value.status !== 'PENDING' && value.status !== 'APPROVED')
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as OperatorApplication
 }
 
 async function csrfToken(): Promise<string> {
@@ -112,6 +122,31 @@ export async function listProducts(): Promise<Product[]> {
     return invalidResponse()
   }
   return body.map(parseProduct)
+}
+
+export async function getProduct(id: number): Promise<Product> {
+  return parseProduct(await send(`/operator/products/${id}`))
+}
+
+export async function getMyOperatorApplication(): Promise<OperatorApplication> {
+  return parseOperatorApplication(await send('/operator-applications/me'))
+}
+
+export async function applyForOperator(): Promise<OperatorApplication> {
+  return parseOperatorApplication(await send('/operator-applications', { method: 'POST' }, true))
+}
+
+export async function listOperatorApplications(): Promise<OperatorApplication[]> {
+  const body = await send('/admin/operator-applications')
+  if (!Array.isArray(body)) {
+    return invalidResponse()
+  }
+  return body.map(parseOperatorApplication)
+}
+
+export async function approveOperatorApplication(id: number): Promise<OperatorApplication> {
+  return parseOperatorApplication(await send(`/admin/operator-applications/${id}/approval`,
+    { method: 'POST' }, true))
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {
