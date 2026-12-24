@@ -116,6 +116,7 @@ function parseOrder(value: unknown): Order {
     || !statuses.includes(value.status as OrderStatus)
     || !paymentStatuses.includes(value.paymentStatus as PaymentStatus)
     || typeof value.paymentExpiresAt !== 'string'
+    || typeof value.cancellable !== 'boolean'
     || !(value.shipmentStatus === null || typeof value.shipmentStatus === 'string')
     || !(value.nextShipmentTransitionAt === null || typeof value.nextShipmentTransitionAt === 'string')
     || !isObject(value.shippingAddress)
@@ -381,6 +382,10 @@ export async function confirmTossPayment(id: number, paymentKey: string,
   tossOrderId: string, amount: number): Promise<Order> {
   return parseOrder(await send(`/orders/${id}/toss-confirmation`,
     { method: 'POST', ...jsonBody({ paymentKey, tossOrderId, amount }) }, true))
+}
+
+export async function cancelOrder(id: number): Promise<Order> {
+  return parseOrder(await send(`/orders/${id}/cancellation`, { method: 'POST' }, true))
 }
 
 export async function listOperatorNotifications(page = 0, size = 20): Promise<NotificationPage> {

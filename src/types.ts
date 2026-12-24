@@ -145,6 +145,7 @@ export interface Order {
   status: OrderStatus
   paymentStatus: PaymentStatus
   paymentExpiresAt: string
+  cancellable: boolean
   shipmentStatus: string | null
   nextShipmentTransitionAt: string | null
   shippingAddress: ShippingAddress
