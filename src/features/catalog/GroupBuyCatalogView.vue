@@ -12,15 +12,10 @@ const page = ref<GroupBuyPage | null>(null)
 const selected = ref<GroupBuy | null>(null)
 const loading = ref(false)
 const error = ref('')
-const unavailableImageIds = ref(new Set<number>())
+const failedImageIds = ref(new Set<number>())
 
-function markImageUnavailable(id: number) {
-  unavailableImageIds.value = new Set([...unavailableImageIds.value, id])
-}
-
-function checkImage(event: Event, id: number) {
-  const image = event.target as HTMLImageElement
-  if (image.naturalWidth <= 1 || image.naturalHeight <= 1) markImageUnavailable(id)
+function markImageFailed(id: number) {
+  failedImageIds.value = new Set([...failedImageIds.value, id])
 }
 
 async function search(pageNumber = 0) {
@@ -94,10 +89,12 @@ onMounted(() => { void search() })
 
     <template v-if="selected">
       <button class="catalog-back" type="button" @click="selected = null">← 목록으로</button>
-      <article class="panel catalog-detail" :class="{ 'no-image': !selected.thumbnailUrl || unavailableImageIds.has(selected.id) }">
-        <div v-if="selected.thumbnailUrl && !unavailableImageIds.has(selected.id)" class="catalog-detail-image">
-          <img :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.productName} 대표 이미지`"
-            @load="checkImage($event, selected.id)" @error="markImageUnavailable(selected.id)" />
+      <article class="panel catalog-detail">
+        <div class="catalog-detail-image">
+          <img v-if="selected.thumbnailUrl && !failedImageIds.has(selected.id)"
+            :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.productName} 대표 이미지`"
+            @error="markImageFailed(selected.id)" />
+          <span v-else class="catalog-image-fallback">이미지 준비 중</span>
         </div>
         <div>
           <span class="catalog-detail-category">{{ selected.category }} · {{ statusText(selected.status) }}</span>
@@ -133,11 +130,12 @@ onMounted(() => { void search() })
       <p v-if="page.content.length === 0" class="empty-state">{{ appliedKeyword ? '검색 결과가 없습니다. 다른 검색어로 찾아보세요.' : '아직 공개된 공동구매가 없습니다.' }}</p>
       <ul v-else class="catalog-grid">
         <li v-for="item in page.content" :key="item.id">
-          <button class="catalog-card" :class="{ 'no-image': !item.thumbnailUrl || unavailableImageIds.has(item.id) }"
-            type="button" :disabled="loading" @click="select(item.id)">
-            <span v-if="item.thumbnailUrl && !unavailableImageIds.has(item.id)" class="catalog-card-image">
-              <img :src="productImageUrl(item.thumbnailUrl)" :alt="`${item.productName} 대표 이미지`"
-                @load="checkImage($event, item.id)" @error="markImageUnavailable(item.id)" />
+          <button class="catalog-card" type="button" :disabled="loading" @click="select(item.id)">
+            <span class="catalog-card-image">
+              <img v-if="item.thumbnailUrl && !failedImageIds.has(item.id)"
+                :src="productImageUrl(item.thumbnailUrl)" :alt="`${item.productName} 대표 이미지`"
+                @error="markImageFailed(item.id)" />
+              <span v-else class="catalog-image-fallback">이미지 준비 중</span>
             </span>
             <span class="catalog-card-content">
               <span class="catalog-card-meta">{{ item.category }} · {{ statusText(item.status) }}</span>
