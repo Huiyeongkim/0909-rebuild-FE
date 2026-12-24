@@ -1,5 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
   NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
+  OrderRecoveryPage,
   OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
 
@@ -151,6 +152,24 @@ function parseOrderPage(value: unknown): OrderPage {
     totalPages: value.totalPages, number: value.number }
 }
 
+function parseOrderRecoveryPage(value: unknown): OrderRecoveryPage {
+  const statuses = ['PAYMENT_PENDING', 'CANCEL_REQUESTED']
+  const returnStatuses = ['REQUESTED', 'REJECTED', 'REFUND_PENDING', 'REFUNDED']
+  const errorCodes = ['REMOTE_UNAVAILABLE', 'REMOTE_STATE_CONFLICT', 'PROCESSING_ERROR']
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
+    || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
+      && typeof item.groupBuyId === 'number' && statuses.includes(item.status as string)
+      && (item.returnStatus === null || returnStatuses.includes(item.returnStatus as string))
+      && typeof item.paymentExpiresAt === 'string'
+      && (item.recoveryStartedAt === null || typeof item.recoveryStartedAt === 'string')
+      && typeof item.recoveryAttempts === 'number'
+      && (item.nextRecoveryAttemptAt === null || typeof item.nextRecoveryAttemptAt === 'string')
+      && (item.recoveryErrorCode === null || errorCodes.includes(item.recoveryErrorCode as string))
+      && typeof item.reviewRequired === 'boolean')) return invalidResponse()
+  return value as unknown as OrderRecoveryPage
+}
+
 function parseOperatorNotification(value: unknown): OperatorNotification {
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
     || (value.type !== 'ORDER_PAID' && value.type !== 'TARGET_REACHED')
@@ -269,6 +288,10 @@ export async function listOperatorApplications(): Promise<OperatorApplication[]>
     return invalidResponse()
   }
   return body.map(parseOperatorApplication)
+}
+
+export async function listOrderRecoveries(page = 0): Promise<OrderRecoveryPage> {
+  return parseOrderRecoveryPage(await send(`/admin/order-recovery?page=${page}`))
 }
 
 export async function approveOperatorApplication(id: number): Promise<OperatorApplication> {
