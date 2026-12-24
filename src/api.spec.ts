@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
+import { ApiRequestError, applyForOperator, approveOperatorApplication, cancelOrder, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
@@ -271,7 +271,7 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   const order = { id: 10, groupBuyId: 7, productName: '컵', productThumbnailUrl: null,
     unitPrice: 10000, quantity: 1, totalPrice: 10000, pointAmount: 3000, tossAmount: 7000,
     tossOrderId: 'gonggu-order-10', status: 'PAYMENT_PENDING', paymentStatus: 'PENDING',
-    paymentExpiresAt: '2026-12-24T00:10:00Z', shipmentStatus: null,
+    paymentExpiresAt: '2026-12-24T00:10:00Z', cancellable: true, shipmentStatus: null,
     nextShipmentTransitionAt: null, shippingAddress: { recipientName: '구매자', phone: '01012345678',
       postalCode: '12345', addressLine1: '서울시', addressLine2: null },
     createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
@@ -285,6 +285,9 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
       totalPages: 1, number: 0 }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ content: [order], totalElements: 1,
       totalPages: 1, number: 0 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'cancel-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, status: 'CANCEL_REQUESTED',
+      paymentStatus: 'CANCEL_PENDING', cancellable: false }), { status: 200 }))
   vi.stubGlobal('fetch', fetchMock)
 
   expect(await createOrder(7, { quantity: 1, pointAmount: 3000, addressId: 2 }, 'retry-key-123'))
@@ -292,6 +295,7 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   expect((await confirmTossPayment(10, 'payment-1', order.tossOrderId, 7000)).status).toBe('PAID')
   expect((await listMyOrders()).content).toEqual([order])
   expect((await listOperatorOrders(7, 0, 10, 'PAYMENT_PENDING')).content).toEqual([order])
+  expect((await cancelOrder(10)).status).toBe('CANCEL_REQUESTED')
   const [createPath, createInit] = fetchMock.mock.calls[1] as [string, RequestInit]
   const [confirmPath, confirmInit] = fetchMock.mock.calls[3] as [string, RequestInit]
   expect(createPath).toBe('/api/group-buys/7/orders')
@@ -302,6 +306,9 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   expect(JSON.parse(confirmInit.body as string)).toEqual({ paymentKey: 'payment-1',
     tossOrderId: order.tossOrderId, amount: 7000 })
   expect(fetchMock.mock.calls[5][0]).toBe('/api/operator/group-buys/7/orders?page=0&orderId=10&status=PAYMENT_PENDING')
+  expect(fetchMock.mock.calls[7][0]).toBe('/api/orders/10/cancellation')
+  expect(new Headers((fetchMock.mock.calls[7][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
+    .toBe('cancel-token')
 })
 
 it('잘못된 주문 상태 응답을 거부한다', async () => {
