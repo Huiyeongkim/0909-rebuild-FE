@@ -34,7 +34,8 @@ export interface OperatorApplication {
   id: number
   memberId: number
   memberEmail: string
-  status: 'PENDING' | 'APPROVED'
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  rejectionReason: string | null
   createdAt: string
   updatedAt: string
 }
