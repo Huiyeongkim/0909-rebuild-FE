@@ -137,6 +137,10 @@ h2 { margin-bottom: 20px; font-size: 1.15rem; letter-spacing: -0.025em; }
 .application-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px; border: 1px solid #e1e9e3; border-radius: 10px; }
 .application-card .muted { margin: 6px 0 0; font-size: 0.85rem; }
 .application-actions { display: flex; align-items: center; gap: 12px; }
+.notification-list { display: flex; flex-direction: column; gap: 12px; padding: 0; list-style: none; }
+.notification-list li { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.notification-list h2 { margin: 14px 0 5px; }
+.notification-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .checkbox-label { display: flex; align-items: center; gap: 10px; }
 .form-stack .checkbox-label input { width: auto; min-height: auto; }
 .address-list-heading { margin-top: 0; }
