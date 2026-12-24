@@ -2,8 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
-  listMyOrders, listOperatorApplications, listOperatorOrders, listOwnGroupBuys,
-  listPointTransactions, listProducts, login, openGroupBuy, searchGroupBuys,
+  listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
+  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -308,4 +308,32 @@ it('잘못된 주문 상태 응답을 거부한다', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ id: 1,
     status: 'INVALID' }], totalElements: 1, totalPages: 1, number: 0 }), { status: 200 })))
   await expect(listMyOrders()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('운영자 알림과 미읽음 수를 조회하고 CSRF 토큰으로 읽음 처리한다', async () => {
+  const notification = { id: 5, type: 'ORDER_PAID', groupBuyId: 7, orderId: 10,
+    quantity: 1, paidQuantity: null, targetQuantity: null,
+    createdAt: '2026-12-24T00:00:00Z', readAt: null }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ notifications: {
+      content: [notification], totalElements: 1, totalPages: 1, number: 0,
+    }, unreadCount: 1 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'read-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...notification,
+      readAt: '2026-12-24T01:00:00Z' }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect((await listOperatorNotifications()).unreadCount).toBe(1)
+  expect((await readOperatorNotification(5)).readAt).toBe('2026-12-24T01:00:00Z')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/operator/notifications?page=0&size=20')
+  expect(fetchMock.mock.calls[2][0]).toBe('/api/operator/notifications/5')
+  expect(new Headers((fetchMock.mock.calls[2][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
+    .toBe('read-token')
+})
+
+it('잘못된 운영자 알림 응답을 거부한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ notifications: {
+    content: [{ id: 1, type: 'UNKNOWN' }], totalElements: 1, totalPages: 1, number: 0,
+  }, unreadCount: 1 }), { status: 200 })))
+  await expect(listOperatorNotifications()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
