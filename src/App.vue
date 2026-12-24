@@ -152,8 +152,7 @@ function showOrders() {
 <template>
   <div class="app-frame">
     <header class="site-header">
-      <button class="brand" type="button" @click="showCatalog">공구공구<span class="brand-mark">.</span></button>
-      <span class="header-caption">함께 사는 좋은 방법</span>
+      <button class="brand" type="button" @click="showCatalog">공구공구</button>
       <div class="header-actions">
         <button class="header-link" type="button" @click="showCatalog">공동구매</button>
         <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="showAccount">내 계정</button>

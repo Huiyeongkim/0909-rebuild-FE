@@ -12,6 +12,16 @@ const page = ref<GroupBuyPage | null>(null)
 const selected = ref<GroupBuy | null>(null)
 const loading = ref(false)
 const error = ref('')
+const unavailableImageIds = ref(new Set<number>())
+
+function markImageUnavailable(id: number) {
+  unavailableImageIds.value = new Set([...unavailableImageIds.value, id])
+}
+
+function checkImage(event: Event, id: number) {
+  const image = event.target as HTMLImageElement
+  if (image.naturalWidth <= 1 || image.naturalHeight <= 1) markImageUnavailable(id)
+}
 
 async function search(pageNumber = 0) {
   loading.value = true
@@ -62,47 +72,36 @@ onMounted(() => { void search() })
 
 <template>
   <div class="catalog-view">
-    <div v-if="!selected" class="catalog-hero">
-      <div class="catalog-hero-copy">
-        <p class="eyebrow">GONGGU GONGGU · GROUP BUY</p>
-        <h1>같이 고르고,<br /><em>함께 삽니다.</em></h1>
-        <p>필요한 물건을 둘러보고, 마음에 드는 공동구매의<br class="desktop-break" /> 모집 현황을 확인해 보세요.</p>
-        <a class="hero-anchor" href="#catalog-list">진행 중인 공동구매 보기 <span aria-hidden="true">↘</span></a>
-      </div>
-      <div class="catalog-hero-aside" aria-hidden="true">
-        <span class="hero-asterisk">✳</span>
-        <span>좋은 구매는<br />함께 시작됩니다.</span>
-        <span class="hero-index">01 / GONGGU</span>
-      </div>
-    </div>
-
-    <div id="catalog-list" class="catalog-section-heading">
+    <div v-if="!selected" class="catalog-toolbar">
       <div>
-        <p class="eyebrow">THE GROUP BUYS</p>
-        <h2>{{ selected ? '공동구매 상세' : '지금 둘러보기' }}</h2>
+        <h1>공동구매</h1>
+        <p class="muted">상품별 가격과 모집 현황을 확인해 보세요.</p>
       </div>
-      <span v-if="page && !selected" class="catalog-count">{{ page.totalElements }}개의 공동구매</span>
+      <form class="catalog-search" role="search" @submit.prevent="submitSearch">
+        <label class="sr-only" for="group-buy-keyword">공동구매 제목 검색</label>
+        <div class="catalog-search-row">
+          <input id="group-buy-keyword" v-model="keyword" maxlength="120" placeholder="상품명 검색" />
+          <button class="button" type="submit" :disabled="loading">검색</button>
+        </div>
+      </form>
     </div>
-    <form v-if="!selected" class="catalog-search" role="search" @submit.prevent="submitSearch">
-      <label class="sr-only" for="group-buy-keyword">공동구매 제목 검색</label>
-      <div class="catalog-search-row">
-        <input id="group-buy-keyword" v-model="keyword" maxlength="120" placeholder="어떤 물건을 찾으세요?" />
-        <button class="button" type="submit" :disabled="loading">검색 <span aria-hidden="true">↗</span></button>
-      </div>
-    </form>
+    <div v-if="page && !selected" class="catalog-list-heading">
+      <h2>전체 상품</h2>
+      <span>{{ page.totalElements }}개</span>
+    </div>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
 
     <template v-if="selected">
-      <button class="catalog-back" type="button" @click="selected = null">← 전체 공동구매</button>
-      <article class="panel catalog-detail">
-        <div v-if="selected.thumbnailUrl" class="catalog-detail-image">
-          <img :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.productName} 대표 이미지`" />
+      <button class="catalog-back" type="button" @click="selected = null">← 목록으로</button>
+      <article class="panel catalog-detail" :class="{ 'no-image': !selected.thumbnailUrl || unavailableImageIds.has(selected.id) }">
+        <div v-if="selected.thumbnailUrl && !unavailableImageIds.has(selected.id)" class="catalog-detail-image">
+          <img :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.productName} 대표 이미지`"
+            @load="checkImage($event, selected.id)" @error="markImageUnavailable(selected.id)" />
         </div>
         <div>
-          <span class="status-badge approved">{{ statusText(selected.status) }}</span>
+          <span class="catalog-detail-category">{{ selected.category }} · {{ statusText(selected.status) }}</span>
           <h2>{{ selected.title }}</h2>
-          <p class="muted">{{ selected.category }} · {{ selected.productName }}</p>
           <p class="catalog-price">{{ selected.unitPrice.toLocaleString() }}원</p>
           <p>{{ selected.productDescription }}</p>
           <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개 · 최대 {{ selected.maxQuantity }}개</p>
@@ -123,8 +122,8 @@ onMounted(() => { void search() })
         && Date.now() < new Date(selected.endsAt).getTime()" :key="selected.id"
         :group-buy="selected" @paid="refreshSelected" @session-expired="emit('session-expired')" />
       <div v-else-if="!canPurchase && selected.status === 'OPEN'" class="catalog-login-hint">
-        <div><strong>함께 구매할까요?</strong><p>로그인하면 이 공동구매에 참여할 수 있습니다.</p></div>
-        <button class="button" type="button" @click="emit('login-required')">로그인하고 참여하기</button>
+        <p>참여하려면 로그인이 필요합니다.</p>
+        <button class="button" type="button" @click="emit('login-required')">로그인</button>
       </div>
       <button class="button secondary refresh-button" type="button" :disabled="loading"
         @click="refreshSelected">모집 상태 새로고침</button>
@@ -134,19 +133,18 @@ onMounted(() => { void search() })
       <p v-if="page.content.length === 0" class="empty-state">{{ appliedKeyword ? '검색 결과가 없습니다. 다른 검색어로 찾아보세요.' : '아직 공개된 공동구매가 없습니다.' }}</p>
       <ul v-else class="catalog-grid">
         <li v-for="item in page.content" :key="item.id">
-          <button class="catalog-card" type="button" :disabled="loading" @click="select(item.id)">
-            <span class="catalog-card-image">
-              <img v-if="item.thumbnailUrl" :src="productImageUrl(item.thumbnailUrl)"
-                :alt="`${item.productName} 대표 이미지`" />
-              <span v-else class="catalog-image-placeholder" aria-hidden="true">공구공구<span>✳</span></span>
+          <button class="catalog-card" :class="{ 'no-image': !item.thumbnailUrl || unavailableImageIds.has(item.id) }"
+            type="button" :disabled="loading" @click="select(item.id)">
+            <span v-if="item.thumbnailUrl && !unavailableImageIds.has(item.id)" class="catalog-card-image">
+              <img :src="productImageUrl(item.thumbnailUrl)" :alt="`${item.productName} 대표 이미지`"
+                @load="checkImage($event, item.id)" @error="markImageUnavailable(item.id)" />
             </span>
             <span class="catalog-card-content">
-              <span class="catalog-card-meta"><span>{{ item.category }}</span><span>{{ statusText(item.status) }}</span></span>
+              <span class="catalog-card-meta">{{ item.category }} · {{ statusText(item.status) }}</span>
               <strong>{{ item.title }}</strong>
-              <span class="catalog-product-name">{{ item.productName }}</span>
               <span class="catalog-price">{{ item.unitPrice.toLocaleString() }}원</span>
               <span class="catalog-progress"><span :style="{ width: `${Math.min(100, (item.finalPaidQuantity ?? item.paidQuantity) / item.targetQuantity * 100)}%` }"></span></span>
-              <span class="catalog-progress-label">{{ item.finalPaidQuantity ?? item.paidQuantity }} / {{ item.targetQuantity }}개 {{ item.finalPaidQuantity === null ? '결제 완료' : '성립 판정' }}</span>
+              <span class="catalog-progress-label">{{ item.finalPaidQuantity ?? item.paidQuantity }}개 참여 · 목표 {{ item.targetQuantity }}개</span>
             </span>
           </button>
         </li>

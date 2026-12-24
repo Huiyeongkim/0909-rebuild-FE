@@ -7,7 +7,7 @@ it('로그인 전에도 공동구매 화면과 검색을 먼저 보여준다', a
   const html = await renderToString(createSSRApp(App))
 
   expect(html).toContain('공구공구')
-  expect(html).toContain('지금 둘러보기')
+  expect(html).toContain('<h1>공동구매</h1>')
   expect(html).toContain('공동구매 제목 검색')
   expect(html).toContain('로그인')
   expect(html).not.toContain('공구공구에 로그인')
