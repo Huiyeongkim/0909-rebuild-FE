@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://ronggu.duckdns.org/:path*"
+    }
+  ]
+}
