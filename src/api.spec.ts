@@ -328,7 +328,10 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
     .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'confirm-token' }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, status: 'PAID', paymentStatus: 'PAID' }),
       { status: 200 }))
-    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [order], totalElements: 1,
+    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ ...order,
+      cancellationReason: undefined, cancellationRequestedAt: undefined,
+      cancellationCompletedAt: undefined, refundPolicyId: undefined,
+      refundPointAmount: undefined, refundTossAmount: undefined }], totalElements: 1,
       totalPages: 1, number: 0 }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ content: [order], totalElements: 1,
       totalPages: 1, number: 0 }), { status: 200 }))

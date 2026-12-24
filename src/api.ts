@@ -132,13 +132,19 @@ function parseOrder(value: unknown): Order {
     || !(value.returnReason === null || typeof value.returnReason === 'string')
     || !(value.returnRejectionReason === null || typeof value.returnRejectionReason === 'string')
     || !(value.returnRequestedAt === null || typeof value.returnRequestedAt === 'string')
-    || !(value.cancellationReason === null || cancellationReasons.includes(value.cancellationReason as string))
-    || !(value.cancellationRequestedAt === null || typeof value.cancellationRequestedAt === 'string')
-    || !(value.cancellationCompletedAt === null || typeof value.cancellationCompletedAt === 'string')
-    || !(value.refundPolicyId === null || value.refundPolicyId === 'FULL_REFUND_V1'
+    || !(value.cancellationReason === null || value.cancellationReason === undefined
+      || cancellationReasons.includes(value.cancellationReason as string))
+    || !(value.cancellationRequestedAt === null || value.cancellationRequestedAt === undefined
+      || typeof value.cancellationRequestedAt === 'string')
+    || !(value.cancellationCompletedAt === null || value.cancellationCompletedAt === undefined
+      || typeof value.cancellationCompletedAt === 'string')
+    || !(value.refundPolicyId === null || value.refundPolicyId === undefined
+      || value.refundPolicyId === 'FULL_REFUND_V1'
       || value.refundPolicyId === 'NO_PAYMENT_V1')
-    || !(value.refundPointAmount === null || typeof value.refundPointAmount === 'number')
-    || !(value.refundTossAmount === null || typeof value.refundTossAmount === 'number')
+    || !(value.refundPointAmount === null || value.refundPointAmount === undefined
+      || typeof value.refundPointAmount === 'number')
+    || !(value.refundTossAmount === null || value.refundTossAmount === undefined
+      || typeof value.refundTossAmount === 'number')
     || !isObject(value.shippingAddress)
     || typeof value.shippingAddress.recipientName !== 'string'
     || typeof value.shippingAddress.phone !== 'string'
@@ -148,7 +154,13 @@ function parseOrder(value: unknown): Order {
     || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
     return invalidResponse()
   }
-  return value as unknown as Order
+  return { ...value,
+    cancellationReason: value.cancellationReason ?? null,
+    cancellationRequestedAt: value.cancellationRequestedAt ?? null,
+    cancellationCompletedAt: value.cancellationCompletedAt ?? null,
+    refundPolicyId: value.refundPolicyId ?? null,
+    refundPointAmount: value.refundPointAmount ?? null,
+    refundTossAmount: value.refundTossAmount ?? null } as unknown as Order
 }
 
 function parseOrderPage(value: unknown): OrderPage {
