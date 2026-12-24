@@ -1,0 +1,134 @@
+import type { Product, ProductImage, ProductInput } from './types'
+
+const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+export class ApiRequestError extends Error {
+  readonly status: number
+  readonly code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function invalidResponse(): never {
+  throw new ApiRequestError(0, 'INVALID_RESPONSE', '서버 응답을 확인할 수 없습니다.')
+}
+
+function parseProduct(value: unknown): Product {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.name !== 'string'
+    || typeof value.description !== 'string' || typeof value.category !== 'string'
+    || !(value.thumbnailUrl === null || typeof value.thumbnailUrl === 'string')
+    || !Array.isArray(value.detailImageUrls)
+    || !value.detailImageUrls.every((url) => typeof url === 'string')
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as Product
+}
+
+function parseImage(value: unknown): ProductImage {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.productId !== 'number'
+    || (value.kind !== 'THUMBNAIL' && value.kind !== 'DETAIL')
+    || typeof value.mimeType !== 'string' || typeof value.sizeBytes !== 'number'
+    || typeof value.url !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as ProductImage
+}
+
+async function csrfToken(): Promise<string> {
+  const response = await fetch(`${apiBase}/auth/csrf`, { credentials: 'include' })
+  if (!response.ok) {
+    throw new ApiRequestError(response.status, 'CSRF_UNAVAILABLE', '인증 정보를 가져올 수 없습니다.')
+  }
+  const body: unknown = await response.json().catch(() => invalidResponse())
+  if (!isObject(body) || typeof body.token !== 'string') {
+    return invalidResponse()
+  }
+  return body.token
+}
+
+async function send(path: string, init: RequestInit = {}, changing = false): Promise<unknown> {
+  const headers = new Headers(init.headers)
+  if (changing) {
+    headers.set('X-CSRF-TOKEN', await csrfToken())
+  }
+  const response = await fetch(`${apiBase}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+  })
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    const code = isObject(body) && typeof body.code === 'string' ? body.code : 'REQUEST_FAILED'
+    const message = isObject(body) && typeof body.message === 'string'
+      ? body.message : '요청을 처리하지 못했습니다.'
+    throw new ApiRequestError(response.status, code, message)
+  }
+  if (response.status === 204) {
+    return null
+  }
+  return response.json().catch(() => invalidResponse())
+}
+
+function jsonBody(value: unknown): RequestInit {
+  return {
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(value),
+  }
+}
+
+export async function login(email: string, password: string): Promise<void> {
+  await send('/auth/login', { method: 'POST', ...jsonBody({ email, password }) }, true)
+}
+
+export async function logout(): Promise<void> {
+  await send('/auth/logout', { method: 'POST' }, true)
+}
+
+export async function listProducts(): Promise<Product[]> {
+  const body = await send('/operator/products')
+  if (!Array.isArray(body)) {
+    return invalidResponse()
+  }
+  return body.map(parseProduct)
+}
+
+export async function createProduct(input: ProductInput): Promise<Product> {
+  return parseProduct(await send('/operator/products', { method: 'POST', ...jsonBody(input) }, true))
+}
+
+export async function updateProduct(id: number, input: ProductInput): Promise<Product> {
+  return parseProduct(await send(`/operator/products/${id}`,
+    { method: 'PATCH', ...jsonBody(input) }, true))
+}
+
+export async function uploadProductImage(id: number, kind: ProductImage['kind'], file: File): Promise<ProductImage> {
+  const form = new FormData()
+  form.append('kind', kind)
+  form.append('file', file)
+  return parseImage(await send(`/operator/products/${id}/images`,
+    { method: 'POST', body: form }, true))
+}
+
+export async function deleteProductImage(productId: number, imageId: number): Promise<void> {
+  await send(`/operator/products/${productId}/images/${imageId}`, { method: 'DELETE' }, true)
+}
+
+export function productImageUrl(path: string): string {
+  return `${apiBase}${path}`
+}
+
+export function requestMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    return error.message
+  }
+  return '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+}
