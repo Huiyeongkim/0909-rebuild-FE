@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, cancelOrder, getOrder, listMyOrders, productImageUrl, requestMessage } from '../api'
-import { openTossPayment, tossConfigured } from '../toss'
-import type { Order, OrderPage } from '../types'
+import { ApiRequestError, cancelOrder, getOrder, listMyOrders, productImageUrl, requestMessage } from '../../api'
+import { openTossPayment, tossConfigured } from './toss'
+import type { Order, OrderPage } from '../../types'
 
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 const orders = ref<OrderPage | null>(null)

@@ -2,7 +2,7 @@ import { createSSRApp } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { expect, it } from 'vitest'
 import AdminApplicationView from './AdminApplicationView.vue'
-import MemberApplicationView from './MemberApplicationView.vue'
+import MemberApplicationView from '../account/MemberApplicationView.vue'
 
 const pending = {
   id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'PENDING' as const,

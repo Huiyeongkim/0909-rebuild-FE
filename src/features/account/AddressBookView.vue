@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ApiRequestError, createAddress, deleteAddress, listAddresses, requestMessage,
-  updateAddress } from '../api'
-import type { Address, AddressInput } from '../types'
+  updateAddress } from '../../api'
+import type { Address, AddressInput } from '../../types'
 
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 

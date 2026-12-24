@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../api'
-import type { GroupBuy, GroupBuyPage } from '../types'
+import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../../api'
+import type { GroupBuy, GroupBuyPage } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
 
 defineProps<{ canPurchase: boolean }>()

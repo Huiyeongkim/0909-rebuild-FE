@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, getPointBalance, listPointTransactions, requestMessage } from '../api'
-import type { PointBalance, PointTransactionPage } from '../types'
+import { ApiRequestError, getPointBalance, listPointTransactions, requestMessage } from '../../api'
+import type { PointBalance, PointTransactionPage } from '../../types'
 
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 const balance = ref<PointBalance | null>(null)

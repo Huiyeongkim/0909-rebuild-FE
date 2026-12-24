@@ -1,5 +1,5 @@
 import { loadTossPayments } from '@tosspayments/tosspayments-sdk'
-import type { Order } from './types'
+import type { Order } from '../../types'
 
 const clientKey = import.meta.env.VITE_TOSS_CLIENT_KEY || ''
 

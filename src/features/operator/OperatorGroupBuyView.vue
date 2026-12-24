@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, createGroupBuy, listOwnGroupBuys, openGroupBuy, requestMessage,
-  listOperatorOrders, updateGroupBuy } from '../api'
-import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, ShipmentStatus } from '../types'
+  listOperatorOrders, updateGroupBuy } from '../../api'
+import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, ShipmentStatus } from '../../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()

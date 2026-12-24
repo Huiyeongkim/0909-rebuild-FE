@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ApiRequestError, createOrder, getPointBalance, listAddresses, requestMessage } from '../api'
-import { openTossPayment, tossConfigured } from '../toss'
-import type { Address, GroupBuy, Order, PointBalance } from '../types'
+import { ApiRequestError, createOrder, getPointBalance, listAddresses, requestMessage } from '../../api'
+import { openTossPayment, tossConfigured } from '../orders/toss'
+import type { Address, GroupBuy, Order, PointBalance } from '../../types'
 
 const props = defineProps<{ groupBuy: GroupBuy }>()
 const emit = defineEmits<{ 'session-expired': []; paid: [] }>()

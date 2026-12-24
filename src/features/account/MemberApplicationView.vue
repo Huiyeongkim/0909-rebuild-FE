@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ApiRequestError, applyForOperator, getMyOperatorApplication, requestMessage } from '../api'
-import type { OperatorApplication } from '../types'
+import { ApiRequestError, applyForOperator, getMyOperatorApplication, requestMessage } from '../../api'
+import type { OperatorApplication } from '../../types'
 
 const props = defineProps<{ initialApplication: OperatorApplication | null }>()
 const emit = defineEmits<{ logout: []; 'session-expired': [] }>()
