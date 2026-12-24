@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
-  deleteAddress, getMyOperatorApplication, getProduct, listAddresses, listOperatorApplications,
-  listProducts, login, signup, updateAddress, uploadProductImage } from './api'
+  createGroupBuy, deleteAddress, getGroupBuy, getMyOperatorApplication, getProduct, listAddresses,
+  listOperatorApplications, listOwnGroupBuys, listProducts, login, openGroupBuy, searchGroupBuys,
+  signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -198,4 +199,46 @@ it('인증 실패는 상태 코드가 있는 오류로 구분한다', async () =
   ))
 
   await expect(listProducts()).rejects.toBeInstanceOf(ApiRequestError)
+})
+
+it('공개 공동구매 검색·상세와 운영자 초안·공개 요청을 구분한다', async () => {
+  const buy = { id: 7, productId: 2, productName: '컵', productDescription: '설명', category: '생활',
+    title: '컵 공동구매', unitPrice: 10000, targetQuantity: 2, maxQuantity: 5, paidQuantity: 0,
+    finalPaidQuantity: null, startsAt: '2026-12-24T00:00:00Z', endsAt: '2026-12-25T00:00:00Z',
+    status: 'OPEN', thumbnailUrl: '/group-buys/7/images/1', detailImageUrls: [],
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+  const draft = { ...buy, status: 'DRAFT' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [buy], totalElements: 1,
+      totalPages: 1, number: 0 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(buy), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([draft]), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'create-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(draft), { status: 201 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'open-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(buy), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect((await searchGroupBuys(' 컵 ', 0)).content).toEqual([buy])
+  expect(await getGroupBuy(7)).toEqual(buy)
+  expect(await listOwnGroupBuys()).toEqual([draft])
+  const input = { productId: 2, title: '컵 공동구매', unitPrice: 10000, targetQuantity: 2,
+    maxQuantity: 5, startsAt: buy.startsAt, endsAt: buy.endsAt }
+  expect(await createGroupBuy(input)).toEqual(draft)
+  expect(await openGroupBuy(7)).toEqual(buy)
+
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/group-buys?page=0&q=%EC%BB%B5')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/group-buys/7')
+  expect(fetchMock.mock.calls[2][0]).toBe('/api/operator/group-buys')
+  expect(new Headers((fetchMock.mock.calls[4][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
+    .toBe('create-token')
+  expect(new Headers((fetchMock.mock.calls[6][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
+    .toBe('open-token')
+})
+
+it('공동구매 응답의 필수 필드와 상태를 검사한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    content: [{ id: 1, status: 'UNKNOWN' }], totalElements: 1, totalPages: 1, number: 0,
+  }), { status: 200 })))
+  await expect(searchGroupBuys()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
