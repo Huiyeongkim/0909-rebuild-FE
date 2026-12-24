@@ -38,3 +38,24 @@ export interface OperatorApplication {
   createdAt: string
   updatedAt: string
 }
+
+export interface Address {
+  id: number
+  recipientName: string
+  phone: string
+  postalCode: string
+  addressLine1: string
+  addressLine2: string | null
+  isDefault: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AddressInput {
+  recipientName: string
+  phone: string
+  postalCode: string
+  addressLine1: string
+  addressLine2: string
+  isDefault: boolean
+}

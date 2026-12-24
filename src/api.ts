@@ -1,4 +1,5 @@
-import type { OperatorApplication, Product, ProductImage, ProductInput, SignupResponse } from './types'
+import type { Address, AddressInput, OperatorApplication, Product, ProductImage, ProductInput,
+  SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -59,6 +60,18 @@ function parseOperatorApplication(value: unknown): OperatorApplication {
     return invalidResponse()
   }
   return value as unknown as OperatorApplication
+}
+
+function parseAddress(value: unknown): Address {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.recipientName !== 'string'
+    || typeof value.phone !== 'string' || typeof value.postalCode !== 'string'
+    || typeof value.addressLine1 !== 'string'
+    || !(value.addressLine2 === null || typeof value.addressLine2 === 'string')
+    || typeof value.isDefault !== 'boolean'
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as Address
 }
 
 async function csrfToken(): Promise<string> {
@@ -147,6 +160,25 @@ export async function listOperatorApplications(): Promise<OperatorApplication[]>
 export async function approveOperatorApplication(id: number): Promise<OperatorApplication> {
   return parseOperatorApplication(await send(`/admin/operator-applications/${id}/approval`,
     { method: 'POST' }, true))
+}
+
+export async function listAddresses(): Promise<Address[]> {
+  const body = await send('/me/addresses')
+  if (!Array.isArray(body)) return invalidResponse()
+  return body.map(parseAddress)
+}
+
+export async function createAddress(input: AddressInput): Promise<Address> {
+  return parseAddress(await send('/me/addresses', { method: 'POST', ...jsonBody(input) }, true))
+}
+
+export async function updateAddress(id: number, input: Partial<AddressInput>): Promise<Address> {
+  return parseAddress(await send(`/me/addresses/${id}`,
+    { method: 'PATCH', ...jsonBody(input) }, true))
+}
+
+export async function deleteAddress(id: number): Promise<void> {
+  await send(`/me/addresses/${id}`, { method: 'DELETE' }, true)
 }
 
 export async function createProduct(input: ProductInput): Promise<Product> {

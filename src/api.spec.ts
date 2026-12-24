@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, applyForOperator, approveOperatorApplication, createProduct,
-  getMyOperatorApplication, getProduct, listOperatorApplications, listProducts, login, signup,
-  uploadProductImage } from './api'
+import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
+  deleteAddress, getMyOperatorApplication, getProduct, listAddresses, listOperatorApplications,
+  listProducts, login, signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -126,6 +126,44 @@ it('운영자 신청 응답의 상태와 필드를 검증한다', async () => {
   }), { status: 200 })))
 
   await expect(getMyOperatorApplication()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('배송지 등록·조회·수정·삭제에 세션과 CSRF 토큰을 사용한다', async () => {
+  const address = { id: 4, recipientName: '김회원', phone: '01012345678', postalCode: '12345',
+    addressLine1: '서울시', addressLine2: null, isDefault: true,
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+  const input = { recipientName: '김회원', phone: '01012345678', postalCode: '12345',
+    addressLine1: '서울시', addressLine2: '', isDefault: false }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'create' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(address), { status: 201 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([address]), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'update' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(address), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'delete' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await createAddress(input)).toEqual(address)
+  expect(await listAddresses()).toEqual([address])
+  expect(await updateAddress(4, { isDefault: true })).toEqual(address)
+  await deleteAddress(4)
+
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/me/addresses')
+  expect(fetchMock.mock.calls[2][0]).toBe('/api/me/addresses')
+  expect(fetchMock.mock.calls[4][0]).toBe('/api/me/addresses/4')
+  expect(fetchMock.mock.calls[6][0]).toBe('/api/me/addresses/4')
+  for (const [index, token] of [[1, 'create'], [4, 'update'], [6, 'delete']] as const) {
+    const options = fetchMock.mock.calls[index][1] as RequestInit
+    expect(options.credentials).toBe('include')
+    expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe(token)
+  }
+})
+
+it('배송지 응답 필드를 검증한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify([{ id: 1 }]),
+    { status: 200 })))
+  await expect(listAddresses()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('상품과 이미지 변경 요청에 각각 CSRF 토큰을 보낸다', async () => {
