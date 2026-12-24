@@ -75,6 +75,10 @@ h2 { margin-bottom: 20px; font-size: 1.15rem; letter-spacing: -0.025em; }
   box-shadow: 0 14px 40px rgb(19 66 45 / 5%);
 }
 .login-panel .muted { margin-bottom: 28px; }
+.auth-switch { margin: 24px 0 0; color: #637671; text-align: center; }
+.text-link { padding: 0 4px; border: 0; background: none; color: #126b53; font-weight: 700; text-decoration: underline; }
+.text-link:hover:not(:disabled) { color: #0c543f; }
+.field-hint { margin: -4px 0 0; color: #637671; font-size: 0.84rem; }
 .form-stack { display: flex; flex-direction: column; gap: 10px; }
 .form-stack label { margin-top: 8px; font-size: 0.9rem; font-weight: 700; }
 .form-stack input, .form-stack textarea, .form-stack select {

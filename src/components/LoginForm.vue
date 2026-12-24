@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-defineProps<{ busy: boolean; error: string }>()
-const emit = defineEmits<{ login: [email: string, password: string] }>()
+defineProps<{ busy: boolean; error: string; success: string }>()
+const emit = defineEmits<{ login: [email: string, password: string]; signup: [] }>()
 
 const email = ref('')
 const password = ref('')
@@ -27,8 +27,12 @@ function submit() {
       <input id="login-password" v-model="password" type="password" autocomplete="current-password"
         required placeholder="비밀번호" />
 
+      <p v-if="success" class="notice success" role="status">{{ success }}</p>
       <p v-if="error" class="notice error" role="alert">{{ error }}</p>
       <button class="button" type="submit" :disabled="busy">{{ busy ? '로그인 중...' : '로그인' }}</button>
     </form>
+    <p class="auth-switch">계정이 없나요?
+      <button class="text-link" type="button" :disabled="busy" @click="emit('signup')">회원가입</button>
+    </p>
   </section>
 </template>
