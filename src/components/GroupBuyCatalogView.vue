@@ -94,6 +94,12 @@ onMounted(() => { void search() })
           <p class="catalog-price">{{ selected.unitPrice.toLocaleString() }}원</p>
           <p>{{ selected.productDescription }}</p>
           <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개 · 최대 {{ selected.maxQuantity }}개</p>
+          <p v-if="selected.finalPaidQuantity !== null">
+            성립 판정 당시 {{ selected.finalPaidQuantity }}개 · {{ statusText(selected.status) }}
+          </p>
+          <p v-if="selected.status === 'CLOSING'" class="muted">
+            남은 결제 대기 주문을 확인한 뒤 성공 여부가 확정됩니다.
+          </p>
           <p class="muted">모집 마감 {{ new Date(selected.endsAt).toLocaleString('ko-KR') }}</p>
         </div>
         <div v-if="selected.detailImageUrls.length" class="catalog-detail-images">
@@ -107,6 +113,8 @@ onMounted(() => { void search() })
       <p v-else-if="!canPurchase && selected.status === 'OPEN'" class="muted catalog-login-hint">
         공동구매에 참여하려면 로그인해 주세요.
       </p>
+      <button class="button secondary refresh-button" type="button" :disabled="loading"
+        @click="refreshSelected">모집 상태 새로고침</button>
     </template>
 
     <template v-else-if="page">
@@ -122,7 +130,7 @@ onMounted(() => { void search() })
               <strong>{{ item.title }}</strong>
               <span class="muted">{{ item.productName }}</span>
               <span class="catalog-price">{{ item.unitPrice.toLocaleString() }}원</span>
-              <span class="muted">{{ item.paidQuantity }} / {{ item.targetQuantity }}개 달성</span>
+              <span class="muted">{{ item.finalPaidQuantity ?? item.paidQuantity }} / {{ item.targetQuantity }}개 {{ item.finalPaidQuantity === null ? '결제 완료' : '성립 판정' }}</span>
             </span>
           </button>
         </li>

@@ -1,7 +1,7 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
   NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
   OrderStatus, PaymentStatus, PointBalance,
-  PointTransactionPage, Product, ProductImage, ProductInput, SignupResponse } from './types'
+  PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -107,6 +107,7 @@ function parseGroupBuyPage(value: unknown): GroupBuyPage {
 function parseOrder(value: unknown): Order {
   const statuses: OrderStatus[] = ['PAYMENT_PENDING', 'PAID', 'EXPIRED', 'CANCEL_REQUESTED', 'CANCELLED']
   const paymentStatuses: PaymentStatus[] = ['PENDING', 'PAID', 'EXPIRED', 'CANCEL_PENDING', 'CANCELLED']
+  const shipmentStatuses: ShipmentStatus[] = ['REQUESTED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED']
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
     || typeof value.productName !== 'string'
     || !(value.productThumbnailUrl === null || typeof value.productThumbnailUrl === 'string')
@@ -117,7 +118,7 @@ function parseOrder(value: unknown): Order {
     || !paymentStatuses.includes(value.paymentStatus as PaymentStatus)
     || typeof value.paymentExpiresAt !== 'string'
     || typeof value.cancellable !== 'boolean'
-    || !(value.shipmentStatus === null || typeof value.shipmentStatus === 'string')
+    || !(value.shipmentStatus === null || shipmentStatuses.includes(value.shipmentStatus as ShipmentStatus))
     || !(value.nextShipmentTransitionAt === null || typeof value.nextShipmentTransitionAt === 'string')
     || !isObject(value.shippingAddress)
     || typeof value.shippingAddress.recipientName !== 'string'
