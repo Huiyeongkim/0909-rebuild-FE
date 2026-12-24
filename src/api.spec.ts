@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, createProduct, listProducts, login, uploadProductImage } from './api'
+import { ApiRequestError, createProduct, listProducts, login, signup, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -19,6 +19,42 @@ it('로그인 전에 CSRF 토큰을 받고 세션 쿠키를 포함한다', async
   expect(JSON.parse(options.body as string)).toEqual({
     email: 'operator@example.com', password: 'password123',
   })
+})
+
+it('회원가입에 CSRF 토큰과 세션 쿠키를 보내고 지급 포인트를 확인한다', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'csrf-value' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1, email: 'user@example.com', signupPoints: 3000 }),
+      { status: 201 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await signup('user@example.com', 'password123')).toEqual({
+    id: 1, email: 'user@example.com', signupPoints: 3000,
+  })
+  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/csrf', { credentials: 'include' })
+  const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit]
+  expect(url).toBe('/api/auth/signup')
+  expect(options.credentials).toBe('include')
+  expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('csrf-value')
+  expect(JSON.parse(options.body as string)).toEqual({
+    email: 'user@example.com', password: 'password123',
+  })
+})
+
+it('회원가입 중복 이메일과 잘못된 응답을 구분한다', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'first' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'EMAIL_ALREADY_EXISTS',
+      message: '이미 가입된 이메일입니다.' }), { status: 409 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'second' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1, email: 'user@example.com' }),
+      { status: 201 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await expect(signup('user@example.com', 'password123'))
+    .rejects.toMatchObject({ status: 409, code: 'EMAIL_ALREADY_EXISTS' })
+  await expect(signup('user@example.com', 'password123'))
+    .rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('상품 응답을 확인하고 서버 오류를 전달한다', async () => {
