@@ -5,7 +5,7 @@
 ## 현재 프로젝트
 
 - Vue 3, TypeScript, Vite, npm, Node.js 24를 사용한다.
-- 현재는 이메일 회원가입·로그인, 내 배송지·포인트·주문, 운영자 신청·관리자 승인, 운영자 상품·이미지·공동구매·주문 관리, 공개 공동구매 검색·상세·결제 화면이 있다. 기능별 화면과 모듈은 구현할 때 필요한 범위에서 만든다.
+- 현재는 이메일 회원가입·로그인, 내 배송지·포인트·주문, 운영자 신청·관리자 승인, 운영자 상품·이미지·공동구매·주문·알림 관리, 공개 공동구매 검색·상세·결제 화면이 있다. 기능별 화면과 모듈은 구현할 때 필요한 범위에서 만든다.
 - 기능 구현 전 [백엔드 API 명세](https://github.com/Huiyeongkim/0909-rebuild-BE/blob/main/docs/group-buy-api.md), [도메인 명세](https://github.com/Huiyeongkim/0909-rebuild-BE/blob/main/docs/group-buy-domain.md), 관련 [ADR](https://github.com/Huiyeongkim/0909-rebuild-BE/tree/main/docs/adr)와 실제 백엔드 DTO를 확인한다.
 - 다른 저장소의 화면 코드나 API를 복사하지 않는다.
 

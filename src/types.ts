@@ -158,6 +158,30 @@ export interface OrderInput {
   addressId: number
 }
 
+export type NotificationType = 'ORDER_PAID' | 'TARGET_REACHED'
+
+export interface OperatorNotification {
+  id: number
+  type: NotificationType
+  groupBuyId: number
+  orderId: number | null
+  quantity: number | null
+  paidQuantity: number | null
+  targetQuantity: number | null
+  createdAt: string
+  readAt: string | null
+}
+
+export interface NotificationPage {
+  notifications: {
+    content: OperatorNotification[]
+    totalElements: number
+    totalPages: number
+    number: number
+  }
+  unreadCount: number
+}
+
 export interface OrderPage {
   content: Order[]
   totalElements: number

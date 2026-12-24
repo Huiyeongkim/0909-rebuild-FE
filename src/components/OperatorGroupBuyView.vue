@@ -4,7 +4,7 @@ import { ApiRequestError, createGroupBuy, listOwnGroupBuys, openGroupBuy, reques
   listOperatorOrders, updateGroupBuy } from '../api'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product } from '../types'
 
-const props = defineProps<{ products: Product[] }>()
+const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
@@ -33,7 +33,7 @@ function localDateTime(value: string): string {
   return local.toISOString().slice(0, 16)
 }
 
-function choose(item: GroupBuy) {
+function choose(item: GroupBuy, initialOrderId: number | null = null) {
   selectedId.value = item.id
   productId.value = item.productId
   title.value = item.title
@@ -45,7 +45,7 @@ function choose(item: GroupBuy) {
   error.value = ''
   success.value = ''
   orders.value = null
-  orderIdFilter.value = ''
+  orderIdFilter.value = initialOrderId === null ? '' : String(initialOrderId)
   orderStatusFilter.value = ''
   void loadOrders()
 }
@@ -89,6 +89,10 @@ async function load() {
   error.value = ''
   try {
     buys.value = await listOwnGroupBuys()
+    if (props.initialGroupBuyId && selectedId.value === null) {
+      const initial = buys.value.find((item) => item.id === props.initialGroupBuyId)
+      if (initial) choose(initial, props.initialOrderId ?? null)
+    }
   } catch (cause) {
     handleError(cause)
   } finally {

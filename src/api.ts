@@ -1,5 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
-  OperatorApplication, Order, OrderInput, OrderPage, OrderStatus, PaymentStatus, PointBalance,
+  NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
+  OrderStatus, PaymentStatus, PointBalance,
   PointTransactionPage, Product, ProductImage, ProductInput, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
@@ -136,6 +137,37 @@ function parseOrderPage(value: unknown): OrderPage {
   }
   return { content: value.content.map(parseOrder), totalElements: value.totalElements,
     totalPages: value.totalPages, number: value.number }
+}
+
+function parseOperatorNotification(value: unknown): OperatorNotification {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
+    || (value.type !== 'ORDER_PAID' && value.type !== 'TARGET_REACHED')
+    || !(value.orderId === null || typeof value.orderId === 'number')
+    || !(value.quantity === null || typeof value.quantity === 'number')
+    || !(value.paidQuantity === null || typeof value.paidQuantity === 'number')
+    || !(value.targetQuantity === null || typeof value.targetQuantity === 'number')
+    || typeof value.createdAt !== 'string'
+    || !(value.readAt === null || typeof value.readAt === 'string')) {
+    return invalidResponse()
+  }
+  return value as unknown as OperatorNotification
+}
+
+function parseNotificationPage(value: unknown): NotificationPage {
+  if (!isObject(value) || !isObject(value.notifications)
+    || !Array.isArray(value.notifications.content)
+    || typeof value.notifications.totalElements !== 'number'
+    || typeof value.notifications.totalPages !== 'number'
+    || typeof value.notifications.number !== 'number'
+    || typeof value.unreadCount !== 'number') {
+    return invalidResponse()
+  }
+  return { notifications: {
+    content: value.notifications.content.map(parseOperatorNotification),
+    totalElements: value.notifications.totalElements,
+    totalPages: value.notifications.totalPages,
+    number: value.notifications.number,
+  }, unreadCount: value.unreadCount }
 }
 
 async function csrfToken(): Promise<string> {
@@ -349,6 +381,15 @@ export async function confirmTossPayment(id: number, paymentKey: string,
   tossOrderId: string, amount: number): Promise<Order> {
   return parseOrder(await send(`/orders/${id}/toss-confirmation`,
     { method: 'POST', ...jsonBody({ paymentKey, tossOrderId, amount }) }, true))
+}
+
+export async function listOperatorNotifications(page = 0, size = 20): Promise<NotificationPage> {
+  return parseNotificationPage(await send(`/operator/notifications?page=${page}&size=${size}`))
+}
+
+export async function readOperatorNotification(id: number): Promise<OperatorNotification> {
+  return parseOperatorNotification(await send(`/operator/notifications/${id}`,
+    { method: 'PATCH' }, true))
 }
 
 export function requestMessage(error: unknown): string {

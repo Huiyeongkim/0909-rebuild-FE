@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { login, logout, requestMessage, signup } from './api'
+import { listOperatorNotifications, login, logout, requestMessage, signup } from './api'
 import { resolveSession } from './session'
 import type { OperatorApplication, Product } from './types'
 import AddressBookView from './components/AddressBookView.vue'
@@ -12,13 +12,15 @@ import ProductDashboard from './components/ProductDashboard.vue'
 import OperatorGroupBuyView from './components/OperatorGroupBuyView.vue'
 import PointHistoryView from './components/PointHistoryView.vue'
 import MyOrdersView from './components/MyOrdersView.vue'
+import OperatorNotificationsView from './components/OperatorNotificationsView.vue'
 import SignupForm from './components/SignupForm.vue'
 import TossResultView from './components/TossResultView.vue'
 import { parseTossRedirect } from './toss'
 import type { TossRedirect } from './toss'
 
 type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
-  | 'addresses' | 'catalog' | 'operator-buys' | 'points' | 'orders' | 'toss-result' | 'error'
+  | 'addresses' | 'catalog' | 'operator-buys' | 'operator-notifications'
+  | 'points' | 'orders' | 'toss-result' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
@@ -32,6 +34,21 @@ const signupSuccess = ref('')
 const pageError = ref('')
 const catalogReturn = ref<View>('guest')
 const tossRedirect = ref<TossRedirect | null>(null)
+const unreadNotifications = ref<number | null>(null)
+const notificationDestination = ref<{ groupBuyId: number; orderId: number | null } | null>(null)
+
+async function refreshUnreadNotifications() {
+  try {
+    unreadNotifications.value = (await listOperatorNotifications(0, 1)).unreadCount
+  } catch {
+    unreadNotifications.value = null
+  }
+}
+
+function openNotificationOrders(groupBuyId: number, orderId: number | null) {
+  notificationDestination.value = { groupBuyId, orderId }
+  view.value = 'operator-buys'
+}
 
 function showCatalog() {
   catalogReturn.value = view.value
@@ -71,6 +88,8 @@ async function loadSession() {
     const session = await resolveSession()
     view.value = session.kind
     if (session.kind === 'operator') products.value = session.products
+    if (session.kind === 'operator') void refreshUnreadNotifications()
+    else unreadNotifications.value = null
     if (session.kind === 'member') memberApplication.value = session.application
     if (session.kind === 'admin') adminApplications.value = session.applications
   } catch (error) {
@@ -102,6 +121,7 @@ async function signOut() {
     memberApplication.value = null
     adminApplications.value = []
     tossRedirect.value = null
+    unreadNotifications.value = null
     view.value = 'guest'
   } catch (error) {
     pageError.value = requestMessage(error)
@@ -129,7 +149,11 @@ function showOrders() {
         <button v-if="view !== 'loading' && view !== 'catalog' && view !== 'error' && view !== 'toss-result'"
           class="button secondary" type="button" @click="showCatalog">공동구매 보기</button>
         <button v-if="view === 'operator'" class="button secondary" type="button"
-          @click="view = 'operator-buys'">내 공동구매</button>
+          @click="notificationDestination = null; view = 'operator-buys'">내 공동구매</button>
+        <button v-if="view === 'operator' || view === 'operator-buys'" class="button secondary"
+          type="button" @click="view = 'operator-notifications'">
+          운영 알림<span v-if="unreadNotifications"> ({{ unreadNotifications }})</span>
+        </button>
         <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
           class="button secondary" type="button" @click="view = 'addresses'">내 배송지</button>
         <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
@@ -160,7 +184,12 @@ function showOrders() {
       <GroupBuyCatalogView v-else-if="view === 'catalog'"
         :can-purchase="catalogReturn !== 'guest' && catalogReturn !== 'signup'"
         @back="view = catalogReturn" @session-expired="loadSession" />
+      <OperatorNotificationsView v-else-if="view === 'operator-notifications'"
+        @back="loadSession" @session-expired="loadSession"
+        @unread-changed="unreadNotifications = $event" @open-orders="openNotificationOrders" />
       <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
+        :initial-group-buy-id="notificationDestination?.groupBuyId"
+        :initial-order-id="notificationDestination?.orderId"
         @back="loadSession" @session-expired="loadSession" />
       <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
         @logout="signOut" @session-expired="loadSession" />
