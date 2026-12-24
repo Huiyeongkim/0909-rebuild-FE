@@ -99,3 +99,23 @@ export interface GroupBuyPage {
   totalPages: number
   number: number
 }
+
+export interface PointBalance {
+  balance: number
+  availablePoints: number
+  reservedPoints: number
+}
+
+export interface PointTransaction {
+  id: number
+  type: string
+  amount: number
+  createdAt: string
+}
+
+export interface PointTransactionPage {
+  content: PointTransaction[]
+  totalElements: number
+  totalPages: number
+  number: number
+}

@@ -164,9 +164,15 @@ h2 { margin-bottom: 20px; font-size: 1.15rem; letter-spacing: -0.025em; }
 .catalog-detail-images { grid-column: 1 / -1; display: grid; gap: 16px; }
 .catalog-detail-images img { max-width: 100%; border-radius: 10px; }
 .catalog-list-heading { margin-top: 0; }
+.point-history { margin-top: 18px; }
+.point-list { display: flex; flex-direction: column; gap: 0; padding: 0; margin: 0; list-style: none; }
+.point-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid #e2ebe5; }
+.point-list li div { display: flex; flex-direction: column; gap: 4px; }
+.point-positive { color: #126b53; }
+.point-negative { color: #a44949; }
 
 @media (max-width: 760px) {
-  .site-header { padding: 0 20px; }
+  .site-header { min-height: 72px; height: auto; padding: 12px 20px; }
   .page-content { width: min(100% - 28px, 1120px); padding-top: 28px; }
   .dashboard-grid { grid-template-columns: 1fr; }
   .panel { padding: 22px; }
