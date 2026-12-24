@@ -6,6 +6,7 @@ import MemberApplicationView from '../account/MemberApplicationView.vue'
 
 const pending = {
   id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'PENDING' as const,
+  rejectionReason: null,
   createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z',
 }
 
@@ -34,4 +35,18 @@ it('관리자에게 대기 신청과 승인 동작을 보여준다', async () =>
   expect(empty).toContain('운영자 신청이 없습니다')
   expect(pendingList).toContain('user@example.com')
   expect(pendingList).toContain('승인</button>')
+  expect(pendingList).toContain('반려</button>')
+})
+
+it('반려된 회원에게 사유와 재신청 버튼을 보여준다', async () => {
+  const rejected = await renderToString(createSSRApp(MemberApplicationView, {
+    initialApplication: { ...pending, status: 'REJECTED', rejectionReason: '정보 보완 필요' },
+  }))
+  const admin = await renderToString(createSSRApp(AdminApplicationView, {
+    initialApplications: [{ ...pending, status: 'REJECTED', rejectionReason: '정보 보완 필요' }],
+  }))
+
+  expect(rejected).toContain('정보 보완 필요')
+  expect(rejected).toContain('다시 신청하기')
+  expect(admin).toContain('반려 사유: 정보 보완 필요')
 })

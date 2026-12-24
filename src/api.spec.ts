@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, approveOrderReturn, cancelOrder, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
-  getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
+  getMyOperatorApplication, getPointBalance, getProduct, listAddresses, listMyOperatorApplications,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
-  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification, rejectOrderReturn,
-  requestOrderReturn, searchGroupBuys,
+  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification,
+  rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -97,7 +97,7 @@ it('선택한 상품의 단건 상세를 조회한다', async () => {
 
 it('운영자 신청과 관리자 승인에 CSRF 토큰을 보내고 응답을 검증한다', async () => {
   const pending = { id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'PENDING',
-    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+    rejectionReason: null, createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
   const approved = { ...pending, status: 'APPROVED' }
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'apply-token' }), { status: 200 }))
@@ -130,6 +130,27 @@ it('운영자 신청 응답의 상태와 필드를 검증한다', async () => {
   }), { status: 200 })))
 
   await expect(getMyOperatorApplication()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('반려 사유와 신청 이력을 검증하고 CSRF 토큰으로 반려 요청을 보낸다', async () => {
+  const rejected = { id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'REJECTED',
+    rejectionReason: '정보 보완 필요', createdAt: '2026-12-24T00:00:00Z',
+    updatedAt: '2026-12-24T00:00:00Z' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify([rejected]), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'reject-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(rejected), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([{ ...rejected, rejectionReason: 42 }]),
+      { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await listMyOperatorApplications()).toEqual([rejected])
+  expect(await rejectOperatorApplication(3, '정보 보완 필요')).toEqual(rejected)
+  const [url, options] = fetchMock.mock.calls[2] as [string, RequestInit]
+  expect(url).toBe('/api/admin/operator-applications/3/rejection')
+  expect(JSON.parse(options.body as string)).toEqual({ reason: '정보 보완 필요' })
+  expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('reject-token')
+  await expect(listMyOperatorApplications()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('배송지 등록·조회·수정·삭제에 세션과 CSRF 토큰을 사용한다', async () => {

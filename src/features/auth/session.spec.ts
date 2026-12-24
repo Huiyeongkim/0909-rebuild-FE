@@ -9,6 +9,7 @@ function response(status: number, body: unknown): Response {
 
 const application = {
   id: 3, memberId: 5, memberEmail: 'user@example.com', status: 'PENDING',
+  rejectionReason: null,
   createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z',
 }
 

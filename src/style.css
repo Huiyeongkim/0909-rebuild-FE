@@ -126,6 +126,9 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .admin-list-heading, .address-list-heading, .catalog-list-heading { margin-top: 0; }
 .application-list { margin-top: 24px; }
 .application-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px; border: 1px solid var(--line); }
+.application-card.with-rejection-form { flex-wrap: wrap; }
+.rejection-form { flex: 1 0 100%; display: grid; gap: 8px; }
+.rejection-form textarea { width: 100%; padding: 10px; border: 1px solid var(--line); font: inherit; resize: vertical; }
 .application-card .muted { margin: 6px 0 0; font-size: .85rem; }
 .application-actions, .notification-actions, .address-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .notification-list li { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
