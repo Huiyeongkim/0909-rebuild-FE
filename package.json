@@ -1,0 +1,30 @@
+{
+  "name": "0909-rebuild-fe",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "lint": "eslint .",
+    "type-check": "vue-tsc -b",
+    "test": "vitest run",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vue/eslint-config-typescript": "^14.9.0",
+    "@vue/server-renderer": "^3.5.48",
+    "@vue/tsconfig": "^0.9.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-vue": "^10.14.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.3"
+  }
+}
