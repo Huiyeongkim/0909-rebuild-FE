@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, cancelOrder, createAddress, createProduct,
-  confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy,
+  confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
   listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification, searchGroupBuys,
@@ -309,6 +309,10 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   expect(fetchMock.mock.calls[7][0]).toBe('/api/orders/10/cancellation')
   expect(new Headers((fetchMock.mock.calls[7][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
     .toBe('cancel-token')
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...order,
+    shipmentStatus: 'UNKNOWN' }), { status: 200 })))
+  await expect(getOrder(10)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('잘못된 주문 상태 응답을 거부한다', async () => {

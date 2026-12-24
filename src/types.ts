@@ -122,6 +122,7 @@ export interface PointTransactionPage {
 
 export type OrderStatus = 'PAYMENT_PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_REQUESTED' | 'CANCELLED'
 export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_PENDING' | 'CANCELLED'
+export type ShipmentStatus = 'REQUESTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
 
 export interface ShippingAddress {
   recipientName: string
@@ -146,7 +147,7 @@ export interface Order {
   paymentStatus: PaymentStatus
   paymentExpiresAt: string
   cancellable: boolean
-  shipmentStatus: string | null
+  shipmentStatus: ShipmentStatus | null
   nextShipmentTransitionAt: string | null
   shippingAddress: ShippingAddress
   createdAt: string
