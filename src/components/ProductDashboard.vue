@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ApiRequestError, createProduct, deleteProductImage, listProducts, productImageUrl,
+import { ApiRequestError, createProduct, deleteProductImage, getProduct, listProducts, productImageUrl,
   requestMessage, updateProduct, uploadProductImage } from '../api'
 import type { Product, ProductImage, ProductInput } from '../types'
 
@@ -11,6 +11,7 @@ const products = ref<Product[]>(props.initialProducts)
 const selectedId = ref<number | null>(props.initialProducts[0]?.id ?? null)
 const selected = computed(() => products.value.find((product) => product.id === selectedId.value) ?? null)
 const busy = ref(false)
+const detailsLoading = ref(false)
 const error = ref('')
 const success = ref('')
 
@@ -24,7 +25,7 @@ const imageKind = ref<ProductImage['kind']>('THUMBNAIL')
 const imageFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
-function selectProduct(product: Product) {
+function setSelected(product: Product) {
   selectedId.value = product.id
   editName.value = product.name
   editDescription.value = product.description
@@ -33,11 +34,30 @@ function selectProduct(product: Product) {
   success.value = ''
 }
 
+async function selectProduct(product: Product) {
+  if (busy.value || detailsLoading.value) return
+  detailsLoading.value = true
+  error.value = ''
+  try {
+    const latest = await getProduct(product.id)
+    products.value = products.value.map((item) => item.id === latest.id ? latest : item)
+    setSelected(latest)
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) {
+      emit('session-expired')
+    } else {
+      error.value = requestMessage(cause)
+    }
+  } finally {
+    detailsLoading.value = false
+  }
+}
+
 async function refresh(selectedProductId: number | null = selectedId.value) {
   products.value = await listProducts()
   const next = products.value.find((product) => product.id === selectedProductId)
   if (next) {
-    selectProduct(next)
+    setSelected(next)
   }
 }
 
@@ -141,6 +161,7 @@ async function removeImage(url: string) {
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
     <p v-if="busy" class="muted" aria-live="polite">처리 중입니다.</p>
+    <p v-if="detailsLoading" class="muted" aria-live="polite">상품 상세를 불러오는 중입니다.</p>
 
     <div class="dashboard-grid">
       <section class="panel">
@@ -163,7 +184,8 @@ async function removeImage(url: string) {
         <p v-if="products.length === 0" class="empty-state">등록한 상품이 없습니다.</p>
         <ul v-else class="product-list">
           <li v-for="product in products" :key="product.id">
-            <button type="button" class="product-item" :class="{ active: product.id === selectedId }"
+            <button type="button" class="product-item" :disabled="busy || detailsLoading"
+              :class="{ active: product.id === selectedId }"
               @click="selectProduct(product)">
               <span class="product-name">{{ product.name }}</span>
               <span class="product-category">{{ product.category }}</span>
