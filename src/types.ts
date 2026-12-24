@@ -29,3 +29,12 @@ export interface SignupResponse {
   email: string
   signupPoints: number
 }
+
+export interface OperatorApplication {
+  id: number
+  memberId: number
+  memberEmail: string
+  status: 'PENDING' | 'APPROVED'
+  createdAt: string
+  updatedAt: string
+}
