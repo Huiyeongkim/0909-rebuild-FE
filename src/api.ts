@@ -1,5 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
-  OperatorApplication, Product, ProductImage, ProductInput, SignupResponse } from './types'
+  OperatorApplication, PointBalance, PointTransactionPage, Product, ProductImage, ProductInput,
+  SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -262,6 +263,27 @@ export async function updateGroupBuy(id: number, input: Omit<GroupBuyInput, 'pro
 
 export async function openGroupBuy(id: number): Promise<GroupBuy> {
   return parseGroupBuy(await send(`/operator/group-buys/${id}/open`, { method: 'POST' }, true))
+}
+
+export async function getPointBalance(): Promise<PointBalance> {
+  const value = await send('/me/points')
+  if (!isObject(value) || typeof value.balance !== 'number'
+    || typeof value.availablePoints !== 'number' || typeof value.reservedPoints !== 'number') {
+    return invalidResponse()
+  }
+  return value as unknown as PointBalance
+}
+
+export async function listPointTransactions(page = 0): Promise<PointTransactionPage> {
+  const value = await send(`/me/point-transactions?page=${page}`)
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
+    || !value.content.every((item) => isObject(item) && typeof item.id === 'number'
+      && typeof item.type === 'string' && typeof item.amount === 'number'
+      && typeof item.createdAt === 'string')) {
+    return invalidResponse()
+  }
+  return value as unknown as PointTransactionPage
 }
 
 export function requestMessage(error: unknown): string {

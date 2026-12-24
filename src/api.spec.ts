@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
-  createGroupBuy, deleteAddress, getGroupBuy, getMyOperatorApplication, getProduct, listAddresses,
-  listOperatorApplications, listOwnGroupBuys, listProducts, login, openGroupBuy, searchGroupBuys,
+  createGroupBuy, deleteAddress, getGroupBuy, getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
+  listOperatorApplications, listOwnGroupBuys, listPointTransactions, listProducts, login, openGroupBuy, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -241,4 +241,26 @@ it('공동구매 응답의 필수 필드와 상태를 검사한다', async () =>
     content: [{ id: 1, status: 'UNKNOWN' }], totalElements: 1, totalPages: 1, number: 0,
   }), { status: 200 })))
   await expect(searchGroupBuys()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('내 포인트 잔액과 거래 이력을 세션으로 조회한다', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ balance: 3000, availablePoints: 3000,
+      reservedPoints: 0 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [{ id: 1, type: 'SIGNUP_BONUS',
+      amount: 3000, createdAt: '2026-12-24T00:00:00Z' }], totalElements: 1, totalPages: 1,
+    number: 0 }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect((await getPointBalance()).availablePoints).toBe(3000)
+  expect((await listPointTransactions(0)).content[0]?.type).toBe('SIGNUP_BONUS')
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/me/points')
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/me/point-transactions?page=0')
+  expect((fetchMock.mock.calls[0][1] as RequestInit).credentials).toBe('include')
+})
+
+it('잘못된 포인트 응답은 화면에 전달하지 않는다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ balance: 'wrong' }),
+    { status: 200 })))
+  await expect(getPointBalance()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
