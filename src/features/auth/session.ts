@@ -1,5 +1,5 @@
-import { ApiRequestError, getMyOperatorApplication, listOperatorApplications, listProducts } from './api'
-import type { OperatorApplication, Product } from './types'
+import { ApiRequestError, getMyOperatorApplication, listOperatorApplications, listProducts } from '../../api'
+import type { OperatorApplication, Product } from '../../types'
 
 export type Session =
   | { kind: 'guest' }

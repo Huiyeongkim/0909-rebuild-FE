@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, confirmTossPayment, requestMessage } from '../api'
-import type { TossRedirect } from '../toss'
+import { ApiRequestError, confirmTossPayment, requestMessage } from '../../api'
+import type { TossRedirect } from './toss'
 
 const props = defineProps<{ redirect: TossRedirect }>()
 const emit = defineEmits<{ 'session-expired': []; completed: [] }>()

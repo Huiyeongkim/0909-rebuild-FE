@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { validateSignupPassword } from '../signupValidation'
+import { validateSignupPassword } from './signupValidation'
 
 defineProps<{ busy: boolean; error: string }>()
 const emit = defineEmits<{ signup: [email: string, password: string]; login: [] }>()

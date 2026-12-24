@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, listOperatorNotifications, readOperatorNotification, requestMessage } from '../api'
-import type { NotificationPage, OperatorNotification } from '../types'
+import { ApiRequestError, listOperatorNotifications, readOperatorNotification, requestMessage } from '../../api'
+import type { NotificationPage, OperatorNotification } from '../../types'
 
 const emit = defineEmits<{
   back: []

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ApiRequestError, createProduct, deleteProductImage, getProduct, listProducts, productImageUrl,
-  requestMessage, updateProduct, uploadProductImage } from '../api'
-import type { Product, ProductImage, ProductInput } from '../types'
+  requestMessage, updateProduct, uploadProductImage } from '../../api'
+import type { Product, ProductImage, ProductInput } from '../../types'
 
 const props = defineProps<{ initialProducts: Product[] }>()
 const emit = defineEmits<{ logout: []; 'session-expired': [] }>()
