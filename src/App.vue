@@ -11,10 +11,14 @@ import MemberApplicationView from './components/MemberApplicationView.vue'
 import ProductDashboard from './components/ProductDashboard.vue'
 import OperatorGroupBuyView from './components/OperatorGroupBuyView.vue'
 import PointHistoryView from './components/PointHistoryView.vue'
+import MyOrdersView from './components/MyOrdersView.vue'
 import SignupForm from './components/SignupForm.vue'
+import TossResultView from './components/TossResultView.vue'
+import { parseTossRedirect } from './toss'
+import type { TossRedirect } from './toss'
 
 type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
-  | 'addresses' | 'catalog' | 'operator-buys' | 'points' | 'error'
+  | 'addresses' | 'catalog' | 'operator-buys' | 'points' | 'orders' | 'toss-result' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
@@ -27,6 +31,7 @@ const signupError = ref('')
 const signupSuccess = ref('')
 const pageError = ref('')
 const catalogReturn = ref<View>('guest')
+const tossRedirect = ref<TossRedirect | null>(null)
 
 function showCatalog() {
   catalogReturn.value = view.value
@@ -81,6 +86,7 @@ async function signIn(email: string, password: string) {
   try {
     await login(email, password)
     await loadSession()
+    if (tossRedirect.value) view.value = 'toss-result'
   } catch (error) {
     loginError.value = requestMessage(error)
   } finally {
@@ -95,13 +101,23 @@ async function signOut() {
     products.value = []
     memberApplication.value = null
     adminApplications.value = []
+    tossRedirect.value = null
     view.value = 'guest'
   } catch (error) {
     pageError.value = requestMessage(error)
   }
 }
 
-onMounted(() => { void loadSession() })
+onMounted(() => {
+  tossRedirect.value = parseTossRedirect(window.location.search)
+  if (tossRedirect.value) view.value = 'toss-result'
+  else void loadSession()
+})
+
+function showOrders() {
+  tossRedirect.value = null
+  view.value = 'orders'
+}
 </script>
 
 <template>
@@ -110,7 +126,7 @@ onMounted(() => { void loadSession() })
       <span class="brand">공구공구</span>
       <span class="header-caption">공동구매 서비스</span>
       <div class="header-actions">
-        <button v-if="view !== 'loading' && view !== 'catalog' && view !== 'error'"
+        <button v-if="view !== 'loading' && view !== 'catalog' && view !== 'error' && view !== 'toss-result'"
           class="button secondary" type="button" @click="showCatalog">공동구매 보기</button>
         <button v-if="view === 'operator'" class="button secondary" type="button"
           @click="view = 'operator-buys'">내 공동구매</button>
@@ -118,6 +134,8 @@ onMounted(() => { void loadSession() })
           class="button secondary" type="button" @click="view = 'addresses'">내 배송지</button>
         <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
           class="button secondary" type="button" @click="view = 'points'">내 포인트</button>
+        <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
+          class="button secondary" type="button" @click="view = 'orders'">내 주문</button>
       </div>
     </header>
 
@@ -135,7 +153,13 @@ onMounted(() => { void loadSession() })
         @session-expired="loadSession" />
       <PointHistoryView v-else-if="view === 'points'" @back="loadSession"
         @session-expired="loadSession" />
-      <GroupBuyCatalogView v-else-if="view === 'catalog'" @back="view = catalogReturn" />
+      <MyOrdersView v-else-if="view === 'orders'" @back="loadSession"
+        @session-expired="loadSession" />
+      <TossResultView v-else-if="view === 'toss-result' && tossRedirect" :redirect="tossRedirect"
+        @session-expired="view = 'guest'" @completed="showOrders" />
+      <GroupBuyCatalogView v-else-if="view === 'catalog'"
+        :can-purchase="catalogReturn !== 'guest' && catalogReturn !== 'signup'"
+        @back="view = catalogReturn" @session-expired="loadSession" />
       <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
         @back="loadSession" @session-expired="loadSession" />
       <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"

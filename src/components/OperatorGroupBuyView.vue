@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, createGroupBuy, listOwnGroupBuys, openGroupBuy, requestMessage,
-  updateGroupBuy } from '../api'
-import type { GroupBuy, GroupBuyInput, Product } from '../types'
+  listOperatorOrders, updateGroupBuy } from '../api'
+import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product } from '../types'
 
 const props = defineProps<{ products: Product[] }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
@@ -13,6 +13,11 @@ const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
 const success = ref('')
+const orders = ref<OrderPage | null>(null)
+const ordersLoading = ref(false)
+const ordersError = ref('')
+const orderIdFilter = ref('')
+const orderStatusFilter = ref<OrderStatus | ''>('')
 
 const productId = ref(props.products[0]?.id ?? 0)
 const title = ref('')
@@ -39,6 +44,10 @@ function choose(item: GroupBuy) {
   endsAt.value = localDateTime(item.endsAt)
   error.value = ''
   success.value = ''
+  orders.value = null
+  orderIdFilter.value = ''
+  orderStatusFilter.value = ''
+  void loadOrders()
 }
 
 function newDraft() {
@@ -52,6 +61,27 @@ function newDraft() {
   endsAt.value = ''
   error.value = ''
   success.value = ''
+  orders.value = null
+}
+
+async function loadOrders(page = 0) {
+  if (selectedId.value === null) return
+  const id = orderIdFilter.value.trim()
+  if (id && (!Number.isSafeInteger(Number(id)) || Number(id) < 1)) {
+    ordersError.value = '주문번호는 양의 정수로 입력해 주세요.'
+    return
+  }
+  ordersLoading.value = true
+  ordersError.value = ''
+  try {
+    orders.value = await listOperatorOrders(selectedId.value, page,
+      id ? Number(id) : undefined, orderStatusFilter.value || undefined)
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else ordersError.value = requestMessage(cause)
+  } finally {
+    ordersLoading.value = false
+  }
 }
 
 async function load() {
@@ -192,5 +222,40 @@ onMounted(() => { void load() })
         <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
       </section>
     </div>
+    <section v-if="selected" class="panel operator-orders">
+      <h2>이 공동구매의 주문</h2>
+      <form class="operator-order-search" @submit.prevent="loadOrders()">
+        <label for="operator-order-id">주문번호</label>
+        <input id="operator-order-id" v-model="orderIdFilter" inputmode="numeric" placeholder="전체" />
+        <label for="operator-order-status">상태</label>
+        <select id="operator-order-status" v-model="orderStatusFilter">
+          <option value="">전체</option>
+          <option value="PAYMENT_PENDING">결제 대기</option>
+          <option value="PAID">결제 완료</option>
+          <option value="EXPIRED">결제 만료</option>
+          <option value="CANCEL_REQUESTED">취소 처리 중</option>
+          <option value="CANCELLED">취소 완료</option>
+        </select>
+        <button class="button secondary" type="submit" :disabled="ordersLoading">검색</button>
+      </form>
+      <p v-if="ordersLoading" class="muted" aria-live="polite">주문을 불러오는 중입니다.</p>
+      <p v-if="ordersError" class="notice error" role="alert">{{ ordersError }}</p>
+      <p v-if="orders && orders.content.length === 0" class="empty-state">해당하는 주문이 없습니다.</p>
+      <ul v-if="orders?.content.length" class="operator-order-list">
+        <li v-for="order in orders.content" :key="order.id">
+          <strong>#{{ order.id }} · {{ order.status }}</strong>
+          <span>{{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</span>
+          <span class="muted">{{ new Date(order.createdAt).toLocaleString('ko-KR') }}</span>
+        </li>
+      </ul>
+      <div v-if="orders && orders.totalPages > 1" class="catalog-pagination">
+        <button class="button secondary" type="button" :disabled="ordersLoading || orders.number === 0"
+          @click="loadOrders(orders.number - 1)">이전</button>
+        <span>{{ orders.number + 1 }} / {{ orders.totalPages }}</span>
+        <button class="button secondary" type="button"
+          :disabled="ordersLoading || orders.number + 1 >= orders.totalPages"
+          @click="loadOrders(orders.number + 1)">다음</button>
+      </div>
+    </section>
   </div>
 </template>

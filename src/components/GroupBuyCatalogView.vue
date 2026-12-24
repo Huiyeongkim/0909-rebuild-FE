@@ -2,8 +2,10 @@
 import { onMounted, ref } from 'vue'
 import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../api'
 import type { GroupBuy, GroupBuyPage } from '../types'
+import CheckoutPanel from './CheckoutPanel.vue'
 
-const emit = defineEmits<{ back: [] }>()
+defineProps<{ canPurchase: boolean }>()
+const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 const keyword = ref('')
 const appliedKeyword = ref('')
 const page = ref<GroupBuyPage | null>(null)
@@ -38,6 +40,15 @@ async function select(id: number) {
     error.value = requestMessage(cause)
   } finally {
     loading.value = false
+  }
+}
+
+async function refreshSelected() {
+  if (!selected.value) return
+  try {
+    selected.value = await getGroupBuy(selected.value.id)
+  } catch (cause) {
+    error.value = requestMessage(cause)
   }
 }
 
@@ -90,6 +101,12 @@ onMounted(() => { void search() })
             :src="productImageUrl(url)" :alt="`${selected.productName} 상세 이미지 ${index + 1}`" />
         </div>
       </article>
+      <CheckoutPanel v-if="canPurchase && selected.status === 'OPEN'
+        && Date.now() < new Date(selected.endsAt).getTime()" :key="selected.id"
+        :group-buy="selected" @paid="refreshSelected" @session-expired="emit('session-expired')" />
+      <p v-else-if="!canPurchase && selected.status === 'OPEN'" class="muted catalog-login-hint">
+        공동구매에 참여하려면 로그인해 주세요.
+      </p>
     </template>
 
     <template v-else-if="page">

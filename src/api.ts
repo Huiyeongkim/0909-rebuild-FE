@@ -1,6 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
-  OperatorApplication, PointBalance, PointTransactionPage, Product, ProductImage, ProductInput,
-  SignupResponse } from './types'
+  OperatorApplication, Order, OrderInput, OrderPage, OrderStatus, PaymentStatus, PointBalance,
+  PointTransactionPage, Product, ProductImage, ProductInput, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -100,6 +100,41 @@ function parseGroupBuyPage(value: unknown): GroupBuyPage {
     return invalidResponse()
   }
   return { content: value.content.map(parseGroupBuy), totalElements: value.totalElements,
+    totalPages: value.totalPages, number: value.number }
+}
+
+function parseOrder(value: unknown): Order {
+  const statuses: OrderStatus[] = ['PAYMENT_PENDING', 'PAID', 'EXPIRED', 'CANCEL_REQUESTED', 'CANCELLED']
+  const paymentStatuses: PaymentStatus[] = ['PENDING', 'PAID', 'EXPIRED', 'CANCEL_PENDING', 'CANCELLED']
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
+    || typeof value.productName !== 'string'
+    || !(value.productThumbnailUrl === null || typeof value.productThumbnailUrl === 'string')
+    || typeof value.unitPrice !== 'number' || typeof value.quantity !== 'number'
+    || typeof value.totalPrice !== 'number' || typeof value.pointAmount !== 'number'
+    || typeof value.tossAmount !== 'number' || typeof value.tossOrderId !== 'string'
+    || !statuses.includes(value.status as OrderStatus)
+    || !paymentStatuses.includes(value.paymentStatus as PaymentStatus)
+    || typeof value.paymentExpiresAt !== 'string'
+    || !(value.shipmentStatus === null || typeof value.shipmentStatus === 'string')
+    || !(value.nextShipmentTransitionAt === null || typeof value.nextShipmentTransitionAt === 'string')
+    || !isObject(value.shippingAddress)
+    || typeof value.shippingAddress.recipientName !== 'string'
+    || typeof value.shippingAddress.phone !== 'string'
+    || typeof value.shippingAddress.postalCode !== 'string'
+    || typeof value.shippingAddress.addressLine1 !== 'string'
+    || !(value.shippingAddress.addressLine2 === null || typeof value.shippingAddress.addressLine2 === 'string')
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as Order
+}
+
+function parseOrderPage(value: unknown): OrderPage {
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number') {
+    return invalidResponse()
+  }
+  return { content: value.content.map(parseOrder), totalElements: value.totalElements,
     totalPages: value.totalPages, number: value.number }
 }
 
@@ -284,6 +319,36 @@ export async function listPointTransactions(page = 0): Promise<PointTransactionP
     return invalidResponse()
   }
   return value as unknown as PointTransactionPage
+}
+
+export async function createOrder(groupBuyId: number, input: OrderInput, idempotencyKey: string): Promise<Order> {
+  return parseOrder(await send(`/group-buys/${groupBuyId}/orders`, {
+    method: 'POST', ...jsonBody(input), headers: {
+      'Content-Type': 'application/json', 'X-Idempotency-Key': idempotencyKey,
+    },
+  }, true))
+}
+
+export async function getOrder(id: number): Promise<Order> {
+  return parseOrder(await send(`/orders/${id}`))
+}
+
+export async function listMyOrders(page = 0): Promise<OrderPage> {
+  return parseOrderPage(await send(`/me/orders?page=${page}`))
+}
+
+export async function listOperatorOrders(groupBuyId: number, page = 0,
+  orderId?: number, status?: OrderStatus): Promise<OrderPage> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (orderId) params.set('orderId', String(orderId))
+  if (status) params.set('status', status)
+  return parseOrderPage(await send(`/operator/group-buys/${groupBuyId}/orders?${params}`))
+}
+
+export async function confirmTossPayment(id: number, paymentKey: string,
+  tossOrderId: string, amount: number): Promise<Order> {
+  return parseOrder(await send(`/orders/${id}/toss-confirmation`,
+    { method: 'POST', ...jsonBody({ paymentKey, tossOrderId, amount }) }, true))
 }
 
 export function requestMessage(error: unknown): string {

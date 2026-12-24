@@ -119,3 +119,48 @@ export interface PointTransactionPage {
   totalPages: number
   number: number
 }
+
+export type OrderStatus = 'PAYMENT_PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_REQUESTED' | 'CANCELLED'
+export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_PENDING' | 'CANCELLED'
+
+export interface ShippingAddress {
+  recipientName: string
+  phone: string
+  postalCode: string
+  addressLine1: string
+  addressLine2: string | null
+}
+
+export interface Order {
+  id: number
+  groupBuyId: number
+  productName: string
+  productThumbnailUrl: string | null
+  unitPrice: number
+  quantity: number
+  totalPrice: number
+  pointAmount: number
+  tossAmount: number
+  tossOrderId: string
+  status: OrderStatus
+  paymentStatus: PaymentStatus
+  paymentExpiresAt: string
+  shipmentStatus: string | null
+  nextShipmentTransitionAt: string | null
+  shippingAddress: ShippingAddress
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrderInput {
+  quantity: number
+  pointAmount: number
+  addressId: number
+}
+
+export interface OrderPage {
+  content: Order[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
