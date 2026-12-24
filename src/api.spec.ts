@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, createAddress, createProduct,
-  createGroupBuy, deleteAddress, getGroupBuy, getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
-  listOperatorApplications, listOwnGroupBuys, listPointTransactions, listProducts, login, openGroupBuy, searchGroupBuys,
+  confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy,
+  getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
+  listMyOrders, listOperatorApplications, listOperatorOrders, listOwnGroupBuys,
+  listPointTransactions, listProducts, login, openGroupBuy, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -263,4 +265,47 @@ it('잘못된 포인트 응답은 화면에 전달하지 않는다', async () =>
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ balance: 'wrong' }),
     { status: 200 })))
   await expect(getPointBalance()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다', async () => {
+  const order = { id: 10, groupBuyId: 7, productName: '컵', productThumbnailUrl: null,
+    unitPrice: 10000, quantity: 1, totalPrice: 10000, pointAmount: 3000, tossAmount: 7000,
+    tossOrderId: 'gonggu-order-10', status: 'PAYMENT_PENDING', paymentStatus: 'PENDING',
+    paymentExpiresAt: '2026-12-24T00:10:00Z', shipmentStatus: null,
+    nextShipmentTransitionAt: null, shippingAddress: { recipientName: '구매자', phone: '01012345678',
+      postalCode: '12345', addressLine1: '서울시', addressLine2: null },
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'order-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 201 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'confirm-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, status: 'PAID', paymentStatus: 'PAID' }),
+      { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [order], totalElements: 1,
+      totalPages: 1, number: 0 }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ content: [order], totalElements: 1,
+      totalPages: 1, number: 0 }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await createOrder(7, { quantity: 1, pointAmount: 3000, addressId: 2 }, 'retry-key-123'))
+    .toEqual(order)
+  expect((await confirmTossPayment(10, 'payment-1', order.tossOrderId, 7000)).status).toBe('PAID')
+  expect((await listMyOrders()).content).toEqual([order])
+  expect((await listOperatorOrders(7, 0, 10, 'PAYMENT_PENDING')).content).toEqual([order])
+  const [createPath, createInit] = fetchMock.mock.calls[1] as [string, RequestInit]
+  const [confirmPath, confirmInit] = fetchMock.mock.calls[3] as [string, RequestInit]
+  expect(createPath).toBe('/api/group-buys/7/orders')
+  expect(new Headers(createInit.headers).get('X-CSRF-TOKEN')).toBe('order-token')
+  expect(new Headers(createInit.headers).get('X-Idempotency-Key')).toBe('retry-key-123')
+  expect(confirmPath).toBe('/api/orders/10/toss-confirmation')
+  expect(new Headers(confirmInit.headers).get('X-CSRF-TOKEN')).toBe('confirm-token')
+  expect(JSON.parse(confirmInit.body as string)).toEqual({ paymentKey: 'payment-1',
+    tossOrderId: order.tossOrderId, amount: 7000 })
+  expect(fetchMock.mock.calls[5][0]).toBe('/api/operator/group-buys/7/orders?page=0&orderId=10&status=PAYMENT_PENDING')
+})
+
+it('잘못된 주문 상태 응답을 거부한다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [{ id: 1,
+    status: 'INVALID' }], totalElements: 1, totalPages: 1, number: 0 }), { status: 200 })))
+  await expect(listMyOrders()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
