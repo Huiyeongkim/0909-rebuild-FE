@@ -1,7 +1,7 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
   NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
   OrderRecoveryPage,
-  OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance,
+  OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance, SettlementCandidatePage,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
@@ -113,6 +113,7 @@ function parseOrder(value: unknown): Order {
   const paymentStatuses: PaymentStatus[] = ['PENDING', 'PAID', 'EXPIRED', 'CANCEL_PENDING', 'CANCELLED']
   const shipmentStatuses: ShipmentStatus[] = ['REQUESTED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED']
   const returnStatuses: OrderReturnStatus[] = ['REQUESTED', 'REJECTED', 'REFUND_PENDING', 'REFUNDED']
+  const cancellationReasons = ['CUSTOMER_REQUEST', 'GROUP_BUY_FAILED', 'RETURN_APPROVED']
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
     || typeof value.productName !== 'string'
     || !(value.productThumbnailUrl === null || typeof value.productThumbnailUrl === 'string')
@@ -131,6 +132,19 @@ function parseOrder(value: unknown): Order {
     || !(value.returnReason === null || typeof value.returnReason === 'string')
     || !(value.returnRejectionReason === null || typeof value.returnRejectionReason === 'string')
     || !(value.returnRequestedAt === null || typeof value.returnRequestedAt === 'string')
+    || !(value.cancellationReason === null || value.cancellationReason === undefined
+      || cancellationReasons.includes(value.cancellationReason as string))
+    || !(value.cancellationRequestedAt === null || value.cancellationRequestedAt === undefined
+      || typeof value.cancellationRequestedAt === 'string')
+    || !(value.cancellationCompletedAt === null || value.cancellationCompletedAt === undefined
+      || typeof value.cancellationCompletedAt === 'string')
+    || !(value.refundPolicyId === null || value.refundPolicyId === undefined
+      || value.refundPolicyId === 'FULL_REFUND_V1'
+      || value.refundPolicyId === 'NO_PAYMENT_V1')
+    || !(value.refundPointAmount === null || value.refundPointAmount === undefined
+      || typeof value.refundPointAmount === 'number')
+    || !(value.refundTossAmount === null || value.refundTossAmount === undefined
+      || typeof value.refundTossAmount === 'number')
     || !isObject(value.shippingAddress)
     || typeof value.shippingAddress.recipientName !== 'string'
     || typeof value.shippingAddress.phone !== 'string'
@@ -140,7 +154,13 @@ function parseOrder(value: unknown): Order {
     || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
     return invalidResponse()
   }
-  return value as unknown as Order
+  return { ...value,
+    cancellationReason: value.cancellationReason ?? null,
+    cancellationRequestedAt: value.cancellationRequestedAt ?? null,
+    cancellationCompletedAt: value.cancellationCompletedAt ?? null,
+    refundPolicyId: value.refundPolicyId ?? null,
+    refundPointAmount: value.refundPointAmount ?? null,
+    refundTossAmount: value.refundTossAmount ?? null } as unknown as Order
 }
 
 function parseOrderPage(value: unknown): OrderPage {
@@ -150,6 +170,16 @@ function parseOrderPage(value: unknown): OrderPage {
   }
   return { content: value.content.map(parseOrder), totalElements: value.totalElements,
     totalPages: value.totalPages, number: value.number }
+}
+
+function parseSettlementCandidatePage(value: unknown): SettlementCandidatePage {
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
+    || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
+      && typeof item.groupBuyId === 'number' && typeof item.deliveredAt === 'string'
+      && typeof item.grossOrderAmount === 'number' && typeof item.pointAmount === 'number'
+      && typeof item.tossAmount === 'number')) return invalidResponse()
+  return value as unknown as SettlementCandidatePage
 }
 
 function parseOrderRecoveryPage(value: unknown): OrderRecoveryPage {
@@ -421,6 +451,11 @@ export async function listOperatorOrders(groupBuyId: number, page = 0,
   if (orderId) params.set('orderId', String(orderId))
   if (status) params.set('status', status)
   return parseOrderPage(await send(`/operator/group-buys/${groupBuyId}/orders?${params}`))
+}
+
+export async function listSettlementCandidates(groupBuyId: number, page = 0): Promise<SettlementCandidatePage> {
+  return parseSettlementCandidatePage(
+    await send(`/operator/group-buys/${groupBuyId}/orders/settlement-candidates?page=${page}`))
 }
 
 export async function confirmTossPayment(id: number, paymentKey: string,

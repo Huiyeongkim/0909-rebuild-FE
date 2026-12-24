@@ -125,6 +125,23 @@ export type OrderStatus = 'PAYMENT_PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_REQUE
 export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_PENDING' | 'CANCELLED'
 export type ShipmentStatus = 'REQUESTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED' | 'RETURNED'
 export type OrderReturnStatus = 'REQUESTED' | 'REJECTED' | 'REFUND_PENDING' | 'REFUNDED'
+export type CancellationReason = 'CUSTOMER_REQUEST' | 'GROUP_BUY_FAILED' | 'RETURN_APPROVED'
+
+export interface SettlementCandidate {
+  orderId: number
+  groupBuyId: number
+  deliveredAt: string
+  grossOrderAmount: number
+  pointAmount: number
+  tossAmount: number
+}
+
+export interface SettlementCandidatePage {
+  content: SettlementCandidate[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
 
 export interface OrderRecovery {
   orderId: number
@@ -177,6 +194,12 @@ export interface Order {
   returnReason: string | null
   returnRejectionReason: string | null
   returnRequestedAt: string | null
+  cancellationReason: CancellationReason | null
+  cancellationRequestedAt: string | null
+  cancellationCompletedAt: string | null
+  refundPolicyId: 'FULL_REFUND_V1' | 'NO_PAYMENT_V1' | null
+  refundPointAmount: number | null
+  refundTossAmount: number | null
   shippingAddress: ShippingAddress
   createdAt: string
   updatedAt: string

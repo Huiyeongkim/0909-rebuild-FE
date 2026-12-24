@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, approveOrderReturn, createGroupBuy, listOwnGroupBuys, openGroupBuy,
-  rejectOrderReturn, requestMessage, listOperatorOrders, updateGroupBuy } from '../../api'
-import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, ShipmentStatus } from '../../types'
+  rejectOrderReturn, requestMessage, listOperatorOrders, listSettlementCandidates, updateGroupBuy } from '../../api'
+import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
+  ShipmentStatus } from '../../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
@@ -17,6 +18,9 @@ const orders = ref<OrderPage | null>(null)
 const ordersLoading = ref(false)
 const ordersError = ref('')
 const ordersNotice = ref('')
+const candidates = ref<SettlementCandidatePage | null>(null)
+const candidatesLoading = ref(false)
+const candidatesError = ref('')
 const returnBusyId = ref<number | null>(null)
 const returnRejectId = ref<number | null>(null)
 const returnRejectReason = ref('')
@@ -59,6 +63,9 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   error.value = ''
   success.value = ''
   orders.value = null
+  candidates.value = null
+  candidatesLoading.value = false
+  candidatesError.value = ''
   ordersNotice.value = ''
   returnRejectId.value = null
   returnRejectReason.value = ''
@@ -79,6 +86,9 @@ function newDraft() {
   error.value = ''
   success.value = ''
   orders.value = null
+  candidates.value = null
+  candidatesLoading.value = false
+  candidatesError.value = ''
   ordersNotice.value = ''
   returnRejectId.value = null
   returnRejectReason.value = ''
@@ -104,6 +114,24 @@ async function loadOrders(page = 0) {
   }
 }
 
+async function loadCandidates(page = 0) {
+  if (selectedId.value === null) return
+  const groupBuyId = selectedId.value
+  candidatesLoading.value = true
+  candidatesError.value = ''
+  try {
+    const result = await listSettlementCandidates(groupBuyId, page)
+    if (selectedId.value === groupBuyId) candidates.value = result
+  } catch (cause) {
+    if (selectedId.value === groupBuyId) {
+      if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+      else candidatesError.value = requestMessage(cause)
+    }
+  } finally {
+    if (selectedId.value === groupBuyId) candidatesLoading.value = false
+  }
+}
+
 async function approveReturn(orderId: number) {
   if (selectedId.value === null || !window.confirm(`주문 #${orderId}의 반품을 승인하고 전액 환불할까요?`)) return
   returnBusyId.value = orderId
@@ -112,6 +140,7 @@ async function approveReturn(orderId: number) {
   try {
     const result = await approveOrderReturn(selectedId.value, orderId)
     await loadOrders(orders.value?.number ?? 0)
+    if (candidates.value) await loadCandidates(candidates.value.number)
     ordersNotice.value = result.returnStatus === 'REFUND_PENDING'
       ? '반품을 승인했습니다. Toss 취소 확인 후 환불이 완료됩니다.' : '반품 환불을 완료했습니다.'
   } catch (cause) {
@@ -137,6 +166,7 @@ async function rejectReturn(orderId: number) {
     returnRejectId.value = null
     returnRejectReason.value = ''
     await loadOrders(orders.value?.number ?? 0)
+    if (candidates.value) await loadCandidates(candidates.value.number)
     ordersNotice.value = '반품 요청을 반려했습니다.'
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
@@ -328,6 +358,12 @@ onMounted(() => { void load() })
             {{ { REQUESTED: '심사 대기', REJECTED: '반려', REFUND_PENDING: '환불 처리 중',
               REFUNDED: '환불 완료' }[order.returnStatus] }}</span>
           <span v-if="order.returnReason" class="muted">반품 사유: {{ order.returnReason }}</span>
+          <span v-if="order.cancellationReason" class="muted">
+            취소 사유: {{ { CUSTOMER_REQUEST: '고객 요청', GROUP_BUY_FAILED: '공동구매 실패',
+              RETURN_APPROVED: '반품 승인' }[order.cancellationReason] }}
+            <template v-if="order.cancellationRequestedAt"> ·
+              {{ new Date(order.cancellationRequestedAt).toLocaleString('ko-KR') }}</template>
+          </span>
           <span v-if="order.returnRejectionReason" class="muted">
             반려 사유: {{ order.returnRejectionReason }}</span>
           <div v-if="order.returnStatus === 'REQUESTED'" class="return-review">
@@ -362,6 +398,34 @@ onMounted(() => { void load() })
         <button class="button secondary" type="button"
           :disabled="ordersLoading || orders.number + 1 >= orders.totalPages"
           @click="loadOrders(orders.number + 1)">다음</button>
+      </div>
+    </section>
+    <section v-if="selected?.status === 'SUCCEEDED'" class="panel operator-orders">
+      <h2>정산 대상 후보</h2>
+      <p class="muted">배송 완료 후 반품 가능 기간 14일이 지난 주문입니다. 표시 금액은 주문 총액이며 수수료와 실제 지급액은 포함하지 않습니다.</p>
+      <button class="button secondary" type="button" :disabled="candidatesLoading"
+        @click="loadCandidates(candidates?.number ?? 0)">
+        {{ candidates ? '후보 새로고침' : '후보 조회' }}</button>
+      <p v-if="candidatesLoading" class="muted" aria-live="polite">정산 대상 후보를 불러오는 중입니다.</p>
+      <p v-if="candidatesError" class="notice error" role="alert">{{ candidatesError }}</p>
+      <p v-if="candidates && candidates.content.length === 0" class="empty-state">현재 정산 대상 후보가 없습니다.</p>
+      <ul v-if="candidates?.content.length" class="operator-order-list">
+        <li v-for="candidate in candidates.content" :key="candidate.orderId">
+          <strong>주문 #{{ candidate.orderId }}</strong>
+          <span>주문 총액 {{ candidate.grossOrderAmount.toLocaleString() }}원</span>
+          <span class="muted">포인트 {{ candidate.pointAmount.toLocaleString() }}P ·
+            Toss {{ candidate.tossAmount.toLocaleString() }}원</span>
+          <span class="muted">배송 완료 {{ new Date(candidate.deliveredAt).toLocaleString('ko-KR') }}</span>
+        </li>
+      </ul>
+      <div v-if="candidates && candidates.totalPages > 1" class="catalog-pagination">
+        <button class="button secondary" type="button"
+          :disabled="candidatesLoading || candidates.number === 0"
+          @click="loadCandidates(candidates.number - 1)">이전</button>
+        <span>{{ candidates.number + 1 }} / {{ candidates.totalPages }}</span>
+        <button class="button secondary" type="button"
+          :disabled="candidatesLoading || candidates.number + 1 >= candidates.totalPages"
+          @click="loadCandidates(candidates.number + 1)">다음</button>
       </div>
     </section>
   </div>
