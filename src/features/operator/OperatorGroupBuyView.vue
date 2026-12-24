@@ -72,7 +72,6 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   orderIdFilter.value = initialOrderId === null ? '' : String(initialOrderId)
   orderStatusFilter.value = ''
   void loadOrders()
-  if (item.status === 'SUCCEEDED') void loadCandidates()
 }
 
 function newDraft() {
@@ -141,7 +140,7 @@ async function approveReturn(orderId: number) {
   try {
     const result = await approveOrderReturn(selectedId.value, orderId)
     await loadOrders(orders.value?.number ?? 0)
-    await loadCandidates(candidates.value?.number ?? 0)
+    if (candidates.value) await loadCandidates(candidates.value.number)
     ordersNotice.value = result.returnStatus === 'REFUND_PENDING'
       ? '반품을 승인했습니다. Toss 취소 확인 후 환불이 완료됩니다.' : '반품 환불을 완료했습니다.'
   } catch (cause) {
@@ -167,7 +166,7 @@ async function rejectReturn(orderId: number) {
     returnRejectId.value = null
     returnRejectReason.value = ''
     await loadOrders(orders.value?.number ?? 0)
-    await loadCandidates(candidates.value?.number ?? 0)
+    if (candidates.value) await loadCandidates(candidates.value.number)
     ordersNotice.value = '반품 요청을 반려했습니다.'
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
@@ -405,7 +404,8 @@ onMounted(() => { void load() })
       <h2>정산 대상 후보</h2>
       <p class="muted">배송 완료 후 반품 가능 기간 14일이 지난 주문입니다. 표시 금액은 주문 총액이며 수수료와 실제 지급액은 포함하지 않습니다.</p>
       <button class="button secondary" type="button" :disabled="candidatesLoading"
-        @click="loadCandidates(candidates?.number ?? 0)">후보 새로고침</button>
+        @click="loadCandidates(candidates?.number ?? 0)">
+        {{ candidates ? '후보 새로고침' : '후보 조회' }}</button>
       <p v-if="candidatesLoading" class="muted" aria-live="polite">정산 대상 후보를 불러오는 중입니다.</p>
       <p v-if="candidatesError" class="notice error" role="alert">{{ candidatesError }}</p>
       <p v-if="candidates && candidates.content.length === 0" class="empty-state">현재 정산 대상 후보가 없습니다.</p>
