@@ -10,10 +10,11 @@ import LoginForm from './components/LoginForm.vue'
 import MemberApplicationView from './components/MemberApplicationView.vue'
 import ProductDashboard from './components/ProductDashboard.vue'
 import OperatorGroupBuyView from './components/OperatorGroupBuyView.vue'
+import PointHistoryView from './components/PointHistoryView.vue'
 import SignupForm from './components/SignupForm.vue'
 
 type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
-  | 'addresses' | 'catalog' | 'operator-buys' | 'error'
+  | 'addresses' | 'catalog' | 'operator-buys' | 'points' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
@@ -115,6 +116,8 @@ onMounted(() => { void loadSession() })
           @click="view = 'operator-buys'">내 공동구매</button>
         <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
           class="button secondary" type="button" @click="view = 'addresses'">내 배송지</button>
+        <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
+          class="button secondary" type="button" @click="view = 'points'">내 포인트</button>
       </div>
     </header>
 
@@ -129,6 +132,8 @@ onMounted(() => { void loadSession() })
       <SignupForm v-else-if="view === 'signup'" :busy="signupBusy" :error="signupError"
         @signup="signUp" @login="showLogin" />
       <AddressBookView v-else-if="view === 'addresses'" @back="loadSession"
+        @session-expired="loadSession" />
+      <PointHistoryView v-else-if="view === 'points'" @back="loadSession"
         @session-expired="loadSession" />
       <GroupBuyCatalogView v-else-if="view === 'catalog'" @back="view = catalogReturn" />
       <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
