@@ -23,3 +23,9 @@ export interface ProductImage {
   sizeBytes: number
   url: string
 }
+
+export interface SignupResponse {
+  id: number
+  email: string
+  signupPoints: number
+}

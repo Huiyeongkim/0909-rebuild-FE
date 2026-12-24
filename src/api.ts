@@ -1,4 +1,4 @@
-import type { Product, ProductImage, ProductInput } from './types'
+import type { Product, ProductImage, ProductInput, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -41,6 +41,14 @@ function parseImage(value: unknown): ProductImage {
     return invalidResponse()
   }
   return value as unknown as ProductImage
+}
+
+function parseSignup(value: unknown): SignupResponse {
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.email !== 'string'
+    || typeof value.signupPoints !== 'number') {
+    return invalidResponse()
+  }
+  return value as unknown as SignupResponse
 }
 
 async function csrfToken(): Promise<string> {
@@ -87,6 +95,11 @@ function jsonBody(value: unknown): RequestInit {
 
 export async function login(email: string, password: string): Promise<void> {
   await send('/auth/login', { method: 'POST', ...jsonBody({ email, password }) }, true)
+}
+
+export async function signup(email: string, password: string): Promise<SignupResponse> {
+  return parseSignup(await send('/auth/signup',
+    { method: 'POST', ...jsonBody({ email, password }) }, true))
 }
 
 export async function logout(): Promise<void> {
