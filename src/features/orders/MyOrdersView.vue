@@ -134,6 +134,19 @@ onMounted(() => { void load() })
           <p v-if="order.status === 'CANCEL_REQUESTED' && !order.returnStatus" class="muted">
             Toss 결제 취소를 확인하고 있습니다. 완료 후 포인트가 복원됩니다.
           </p>
+          <div v-if="order.cancellationReason" class="return-summary">
+            <p>취소 사유: {{ { CUSTOMER_REQUEST: '고객 요청', GROUP_BUY_FAILED: '공동구매 실패',
+              RETURN_APPROVED: '반품 승인' }[order.cancellationReason] }}</p>
+            <p v-if="order.cancellationRequestedAt" class="muted">
+              취소 접수: {{ new Date(order.cancellationRequestedAt).toLocaleString('ko-KR') }}</p>
+            <p v-if="order.cancellationCompletedAt" class="muted">
+              환불 처리 완료: {{ new Date(order.cancellationCompletedAt).toLocaleString('ko-KR') }}</p>
+            <p v-if="order.refundPolicyId" class="muted">
+              {{ order.refundPolicyId === 'NO_PAYMENT_V1' ? '결제 전 취소' : '전액 환불' }} ·
+              포인트 {{ (order.refundPointAmount ?? 0).toLocaleString() }}P ·
+              Toss {{ (order.refundTossAmount ?? 0).toLocaleString() }}원
+            </p>
+          </div>
           <p v-if="order.shipmentStatus" class="muted">
             {{ shipmentText(order) }}
             <template v-if="order.nextShipmentTransitionAt"> · 다음 상태 변경 예정

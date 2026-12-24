@@ -3,6 +3,7 @@ import { ApiRequestError, applyForOperator, approveOperatorApplication, approveO
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses, listMyOperatorApplications,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOrderRecoveries,
+  listSettlementCandidates,
   listOwnGroupBuys,
   listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification,
   rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
@@ -316,6 +317,8 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
     paymentExpiresAt: '2026-12-24T00:10:00Z', cancellable: true, shipmentStatus: null,
     deliveredAt: null, returnable: false, returnStatus: null, returnReason: null,
     returnRejectionReason: null, returnRequestedAt: null,
+    cancellationReason: null, cancellationRequestedAt: null, cancellationCompletedAt: null,
+    refundPolicyId: null, refundPointAmount: null, refundTossAmount: null,
     nextShipmentTransitionAt: null, shippingAddress: { recipientName: '구매자', phone: '01012345678',
       postalCode: '12345', addressLine1: '서울시', addressLine2: null },
     createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
@@ -377,6 +380,21 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...order,
     shipmentStatus: 'UNKNOWN' }), { status: 200 })))
   await expect(getOrder(10)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('정산 대상 후보 페이지의 금액과 필수 필드를 검증한다', async () => {
+  const candidate = { orderId: 10, groupBuyId: 7, deliveredAt: '2026-12-01T00:00:00Z',
+    grossOrderAmount: 10000, pointAmount: 3000, tossAmount: 7000 }
+  const page = { content: [candidate], totalElements: 1, totalPages: 1, number: 0 }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...page,
+      content: [{ ...candidate, grossOrderAmount: '10000' }] }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await listSettlementCandidates(7)).toEqual(page)
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/operator/group-buys/7/orders/settlement-candidates?page=0')
+  await expect(listSettlementCandidates(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('잘못된 주문 상태 응답을 거부한다', async () => {
