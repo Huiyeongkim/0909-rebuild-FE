@@ -57,7 +57,10 @@ function parseSignup(value: unknown): SignupResponse {
 function parseOperatorApplication(value: unknown): OperatorApplication {
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.memberId !== 'number'
     || typeof value.memberEmail !== 'string'
-    || (value.status !== 'PENDING' && value.status !== 'APPROVED')
+    || (value.status !== 'PENDING' && value.status !== 'APPROVED' && value.status !== 'REJECTED')
+    || (value.status === 'REJECTED'
+      ? typeof value.rejectionReason !== 'string' || !value.rejectionReason.trim()
+      : value.rejectionReason !== null)
     || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
     return invalidResponse()
   }
@@ -243,6 +246,12 @@ export async function getMyOperatorApplication(): Promise<OperatorApplication> {
   return parseOperatorApplication(await send('/operator-applications/me'))
 }
 
+export async function listMyOperatorApplications(): Promise<OperatorApplication[]> {
+  const body = await send('/operator-applications/me/history')
+  if (!Array.isArray(body)) return invalidResponse()
+  return body.map(parseOperatorApplication)
+}
+
 export async function applyForOperator(): Promise<OperatorApplication> {
   return parseOperatorApplication(await send('/operator-applications', { method: 'POST' }, true))
 }
@@ -258,6 +267,11 @@ export async function listOperatorApplications(): Promise<OperatorApplication[]>
 export async function approveOperatorApplication(id: number): Promise<OperatorApplication> {
   return parseOperatorApplication(await send(`/admin/operator-applications/${id}/approval`,
     { method: 'POST' }, true))
+}
+
+export async function rejectOperatorApplication(id: number, reason: string): Promise<OperatorApplication> {
+  return parseOperatorApplication(await send(`/admin/operator-applications/${id}/rejection`,
+    { method: 'POST', ...jsonBody({ reason }) }, true))
 }
 
 export async function listAddresses(): Promise<Address[]> {
