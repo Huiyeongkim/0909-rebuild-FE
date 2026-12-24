@@ -2,12 +2,32 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ApiRequestError, applyForOperator, approveOperatorApplication, approveOrderReturn, cancelOrder, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses, listMyOperatorApplications,
-  listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
+  listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOrderRecoveries,
+  listOwnGroupBuys,
   listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification,
   rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('관리자 미해결 주문 페이지를 검증하고 잘못된 상태를 거부한다', async () => {
+  const entry = { orderId: 7, groupBuyId: 3, status: 'CANCEL_REQUESTED',
+    returnStatus: 'REFUND_PENDING', paymentExpiresAt: '2026-12-24T00:00:00Z',
+    recoveryStartedAt: '2026-12-24T00:00:00Z', recoveryAttempts: 2,
+    nextRecoveryAttemptAt: '2026-12-24T00:01:00Z',
+    recoveryErrorCode: 'REMOTE_UNAVAILABLE', reviewRequired: true }
+  const page = { content: [entry], totalElements: 1, totalPages: 1, number: 0 }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...page,
+      content: [{ ...entry, status: 'PAID' }] }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await listOrderRecoveries()).toEqual(page)
+  expect(fetchMock).toHaveBeenCalledWith('/api/admin/order-recovery?page=0',
+    expect.objectContaining({ credentials: 'include' }))
+  await expect(listOrderRecoveries()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
 
 it('로그인 전에 CSRF 토큰을 받고 세션 쿠키를 포함한다', async () => {
   const fetchMock = vi.fn()

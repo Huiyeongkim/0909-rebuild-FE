@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ApiRequestError, approveOperatorApplication, listOperatorApplications, rejectOperatorApplication,
   requestMessage } from '../../api'
 import type { OperatorApplication } from '../../types'
+import AdminOrderRecoveryView from './AdminOrderRecoveryView.vue'
 
 const props = defineProps<{ initialApplications: OperatorApplication[] }>()
 const emit = defineEmits<{ logout: []; 'session-expired': [] }>()
@@ -160,5 +161,6 @@ function statusLabel(status: OperatorApplication['status']) {
         </li>
       </ul>
     </section>
+    <AdminOrderRecoveryView @session-expired="emit('session-expired')" />
   </div>
 </template>

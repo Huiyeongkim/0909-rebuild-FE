@@ -36,6 +36,7 @@ it('관리자에게 대기 신청과 승인 동작을 보여준다', async () =>
   expect(pendingList).toContain('user@example.com')
   expect(pendingList).toContain('승인</button>')
   expect(pendingList).toContain('반려</button>')
+  expect(pendingList).toContain('결제·환불 미해결 주문')
 })
 
 it('반려된 회원에게 사유와 재신청 버튼을 보여준다', async () => {

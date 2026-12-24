@@ -126,6 +126,26 @@ export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_PENDING' | 
 export type ShipmentStatus = 'REQUESTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED' | 'RETURNED'
 export type OrderReturnStatus = 'REQUESTED' | 'REJECTED' | 'REFUND_PENDING' | 'REFUNDED'
 
+export interface OrderRecovery {
+  orderId: number
+  groupBuyId: number
+  status: 'PAYMENT_PENDING' | 'CANCEL_REQUESTED'
+  returnStatus: OrderReturnStatus | null
+  paymentExpiresAt: string
+  recoveryStartedAt: string | null
+  recoveryAttempts: number
+  nextRecoveryAttemptAt: string | null
+  recoveryErrorCode: 'REMOTE_UNAVAILABLE' | 'REMOTE_STATE_CONFLICT' | 'PROCESSING_ERROR' | null
+  reviewRequired: boolean
+}
+
+export interface OrderRecoveryPage {
+  content: OrderRecovery[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
+
 export interface ShippingAddress {
   recipientName: string
   phone: string
