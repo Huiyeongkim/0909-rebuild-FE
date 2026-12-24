@@ -3,13 +3,14 @@ import { onMounted, ref } from 'vue'
 import { login, logout, requestMessage, signup } from './api'
 import { resolveSession } from './session'
 import type { OperatorApplication, Product } from './types'
+import AddressBookView from './components/AddressBookView.vue'
 import AdminApplicationView from './components/AdminApplicationView.vue'
 import LoginForm from './components/LoginForm.vue'
 import MemberApplicationView from './components/MemberApplicationView.vue'
 import ProductDashboard from './components/ProductDashboard.vue'
 import SignupForm from './components/SignupForm.vue'
 
-type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator' | 'error'
+type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator' | 'addresses' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
@@ -98,6 +99,8 @@ onMounted(() => { void loadSession() })
     <header class="site-header">
       <span class="brand">공구공구</span>
       <span class="header-caption">공동구매 서비스</span>
+      <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
+        class="button secondary header-action" type="button" @click="view = 'addresses'">내 배송지</button>
     </header>
 
     <main class="page-content">
@@ -110,6 +113,8 @@ onMounted(() => { void loadSession() })
         :success="signupSuccess" @login="signIn" @signup="showSignup" />
       <SignupForm v-else-if="view === 'signup'" :busy="signupBusy" :error="signupError"
         @signup="signUp" @login="showLogin" />
+      <AddressBookView v-else-if="view === 'addresses'" @back="loadSession"
+        @session-expired="loadSession" />
       <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
         @logout="signOut" @session-expired="loadSession" />
       <AdminApplicationView v-else-if="view === 'admin'" :initial-applications="adminApplications"
