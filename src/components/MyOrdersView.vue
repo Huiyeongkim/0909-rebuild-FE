@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, getOrder, listMyOrders, productImageUrl, requestMessage } from '../api'
+import { ApiRequestError, cancelOrder, getOrder, listMyOrders, productImageUrl, requestMessage } from '../api'
 import { openTossPayment, tossConfigured } from '../toss'
 import type { Order, OrderPage } from '../types'
 
@@ -8,7 +8,9 @@ const emit = defineEmits<{ back: []; 'session-expired': [] }>()
 const orders = ref<OrderPage | null>(null)
 const loading = ref(true)
 const payingId = ref<number | null>(null)
+const cancellingId = ref<number | null>(null)
 const error = ref('')
+const notice = ref('')
 
 async function load(page = 0) {
   loading.value = true
@@ -43,6 +45,25 @@ async function continuePayment(id: number) {
   }
 }
 
+async function cancel(id: number) {
+  if (!window.confirm(`주문 #${id}을 취소할까요?`)) return
+  cancellingId.value = id
+  error.value = ''
+  notice.value = ''
+  try {
+    const result = await cancelOrder(id)
+    await load(orders.value?.number ?? 0)
+    notice.value = result.status === 'CANCEL_REQUESTED'
+      ? '취소를 접수했습니다. Toss 결제 취소 확인 후 사용 포인트가 복원됩니다.'
+      : '주문 취소가 완료되었습니다.'
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else error.value = requestMessage(cause)
+  } finally {
+    cancellingId.value = null
+  }
+}
+
 function statusText(order: Order): string {
   return { PAYMENT_PENDING: '결제 대기', PAID: '결제 완료', EXPIRED: '결제 만료',
     CANCEL_REQUESTED: '취소 처리 중', CANCELLED: '취소 완료' }[order.status]
@@ -63,6 +84,7 @@ onMounted(() => { void load() })
     </div>
     <p v-if="loading" class="muted" aria-live="polite">주문을 불러오는 중입니다.</p>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="notice success" role="status">{{ notice }}</p>
     <p v-if="orders && orders.content.length === 0" class="empty-state">아직 주문이 없습니다.</p>
     <ul v-if="orders?.content.length" class="order-list">
       <li v-for="order in orders.content" :key="order.id" class="panel">
@@ -77,9 +99,16 @@ onMounted(() => { void load() })
           <p v-if="order.status === 'PAYMENT_PENDING'" class="muted">
             {{ new Date(order.paymentExpiresAt).toLocaleString('ko-KR') }}까지 결제
           </p>
+          <p v-if="order.status === 'CANCEL_REQUESTED'" class="muted">
+            Toss 결제 취소를 확인하고 있습니다. 완료 후 포인트가 복원됩니다.
+          </p>
           <button v-if="order.status === 'PAYMENT_PENDING' && order.tossAmount > 0 && tossConfigured()"
-            class="button secondary" type="button" :disabled="payingId !== null"
+            class="button secondary" type="button" :disabled="payingId !== null || cancellingId !== null"
             @click="continuePayment(order.id)">Toss 결제 계속하기</button>
+          <button v-if="order.cancellable" class="button secondary" type="button"
+            :disabled="cancellingId !== null || payingId !== null" @click="cancel(order.id)">
+            {{ cancellingId === order.id ? '취소 접수 중' : '주문 취소' }}
+          </button>
         </div>
       </li>
     </ul>
