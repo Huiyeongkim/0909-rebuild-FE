@@ -69,6 +69,11 @@ function statusText(order: Order): string {
     CANCEL_REQUESTED: '취소 처리 중', CANCELLED: '취소 완료' }[order.status]
 }
 
+function shipmentText(order: Order): string {
+  return { REQUESTED: '배송 요청', IN_TRANSIT: '배송 중', DELIVERED: '배송 완료',
+    CANCELLED: '배송 취소' }[order.shipmentStatus ?? 'REQUESTED']
+}
+
 onMounted(() => { void load() })
 </script>
 
@@ -101,6 +106,14 @@ onMounted(() => { void load() })
           </p>
           <p v-if="order.status === 'CANCEL_REQUESTED'" class="muted">
             Toss 결제 취소를 확인하고 있습니다. 완료 후 포인트가 복원됩니다.
+          </p>
+          <p v-if="order.shipmentStatus" class="muted">
+            {{ shipmentText(order) }}
+            <template v-if="order.nextShipmentTransitionAt"> · 다음 상태 변경 예정
+              {{ new Date(order.nextShipmentTransitionAt).toLocaleString('ko-KR') }}</template>
+          </p>
+          <p v-if="order.shipmentStatus === 'DELIVERED'" class="muted">
+            구매 적립 포인트는 내 포인트에서 확인할 수 있습니다.
           </p>
           <button v-if="order.status === 'PAYMENT_PENDING' && order.tossAmount > 0 && tossConfigured()"
             class="button secondary" type="button" :disabled="payingId !== null || cancellingId !== null"

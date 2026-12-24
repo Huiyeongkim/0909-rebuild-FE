@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, createGroupBuy, listOwnGroupBuys, openGroupBuy, requestMessage,
   listOperatorOrders, updateGroupBuy } from '../api'
-import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product } from '../types'
+import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, ShipmentStatus } from '../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
@@ -31,6 +31,16 @@ function localDateTime(value: string): string {
   const date = new Date(value)
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
   return local.toISOString().slice(0, 16)
+}
+
+function statusText(status: GroupBuy['status']): string {
+  return { DRAFT: '초안', OPEN: '모집 중', CLOSING: '마감 처리 중',
+    SUCCEEDED: '성공', FAILED: '실패' }[status]
+}
+
+function shipmentText(status: ShipmentStatus): string {
+  return { REQUESTED: '배송 요청', IN_TRANSIT: '배송 중', DELIVERED: '배송 완료',
+    CANCELLED: '배송 취소' }[status]
 }
 
 function choose(item: GroupBuy, initialOrderId: number | null = null) {
@@ -189,7 +199,7 @@ onMounted(() => { void load() })
           <li v-for="item in buys" :key="item.id">
             <button class="product-item" :class="{ active: selectedId === item.id }" type="button" @click="choose(item)">
               <span class="product-name">{{ item.title }}</span>
-              <span class="product-category">{{ item.status }}</span>
+              <span class="product-category">{{ statusText(item.status) }}</span>
             </button>
           </li>
         </ul>
@@ -218,10 +228,21 @@ onMounted(() => { void load() })
         </form>
         <template v-if="selected">
           <div class="section-divider"></div>
-          <p>상태: <strong>{{ selected.status }}</strong></p>
+          <p>상태: <strong>{{ statusText(selected.status) }}</strong></p>
           <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개</p>
+          <p v-if="selected.finalPaidQuantity !== null">
+            성립 판정 당시 결제 완료 {{ selected.finalPaidQuantity }}개
+          </p>
+          <p v-if="selected.status === 'CLOSING'" class="muted">
+            결제 대기 주문을 정리한 뒤 성공 여부가 확정됩니다.
+          </p>
+          <p v-if="selected.status === 'FAILED'" class="muted">
+            결제 완료 주문의 취소·포인트 복원을 처리하고 있습니다. 아래 주문 상태를 확인해 주세요.
+          </p>
           <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
             :disabled="busy" @click="publish">공동구매 공개</button>
+          <button class="button secondary refresh-button" type="button" :disabled="loading"
+            @click="load(); loadOrders(orders?.number ?? 0)">상태 새로고침</button>
         </template>
         <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
       </section>
@@ -249,6 +270,7 @@ onMounted(() => { void load() })
         <li v-for="order in orders.content" :key="order.id">
           <strong>#{{ order.id }} · {{ order.status }}</strong>
           <span>{{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</span>
+          <span v-if="order.shipmentStatus">{{ shipmentText(order.shipmentStatus) }}</span>
           <span class="muted">{{ new Date(order.createdAt).toLocaleString('ko-KR') }}</span>
         </li>
       </ul>
