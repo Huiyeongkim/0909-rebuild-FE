@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { ApiRequestError, getOrder, listMyOrders, productImageUrl, requestMessage } from '../api'
+import { openTossPayment, tossConfigured } from '../toss'
+import type { Order, OrderPage } from '../types'
+
+const emit = defineEmits<{ back: []; 'session-expired': [] }>()
+const orders = ref<OrderPage | null>(null)
+const loading = ref(true)
+const payingId = ref<number | null>(null)
+const error = ref('')
+
+async function load(page = 0) {
+  loading.value = true
+  error.value = ''
+  try {
+    orders.value = await listMyOrders(page)
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else error.value = requestMessage(cause)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function continuePayment(id: number) {
+  payingId.value = id
+  error.value = ''
+  try {
+    const latest = await getOrder(id)
+    if (latest.status !== 'PAYMENT_PENDING'
+      || Date.now() >= new Date(latest.paymentExpiresAt).getTime()) {
+      await load(orders.value?.number ?? 0)
+      error.value = '이 주문의 결제 대기 시간이 지났습니다. 주문 상태를 새로 확인해 주세요.'
+      return
+    }
+    await openTossPayment(latest)
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else error.value = '결제창을 열지 못했습니다. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    payingId.value = null
+  }
+}
+
+function statusText(order: Order): string {
+  return { PAYMENT_PENDING: '결제 대기', PAID: '결제 완료', EXPIRED: '결제 만료',
+    CANCEL_REQUESTED: '취소 처리 중', CANCELLED: '취소 완료' }[order.status]
+}
+
+onMounted(() => { void load() })
+</script>
+
+<template>
+  <div class="dashboard">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">내 계정</p>
+        <h1>내 주문</h1>
+        <p class="muted">주문과 결제 상태를 확인하세요.</p>
+      </div>
+      <button class="button secondary" type="button" @click="emit('back')">돌아가기</button>
+    </div>
+    <p v-if="loading" class="muted" aria-live="polite">주문을 불러오는 중입니다.</p>
+    <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+    <p v-if="orders && orders.content.length === 0" class="empty-state">아직 주문이 없습니다.</p>
+    <ul v-if="orders?.content.length" class="order-list">
+      <li v-for="order in orders.content" :key="order.id" class="panel">
+        <img v-if="order.productThumbnailUrl" :src="productImageUrl(order.productThumbnailUrl)"
+          :alt="`${order.productName} 대표 이미지`" />
+        <div class="order-details">
+          <span class="status-badge" :class="{ approved: order.status === 'PAID' }">{{ statusText(order) }}</span>
+          <h2>{{ order.productName }}</h2>
+          <p>주문 #{{ order.id }} · {{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</p>
+          <p class="muted">포인트 {{ order.pointAmount.toLocaleString() }}P · Toss {{ order.tossAmount.toLocaleString() }}원</p>
+          <p class="muted">{{ order.shippingAddress.recipientName }} · {{ order.shippingAddress.addressLine1 }}</p>
+          <p v-if="order.status === 'PAYMENT_PENDING'" class="muted">
+            {{ new Date(order.paymentExpiresAt).toLocaleString('ko-KR') }}까지 결제
+          </p>
+          <button v-if="order.status === 'PAYMENT_PENDING' && order.tossAmount > 0 && tossConfigured()"
+            class="button secondary" type="button" :disabled="payingId !== null"
+            @click="continuePayment(order.id)">Toss 결제 계속하기</button>
+        </div>
+      </li>
+    </ul>
+    <div v-if="orders && orders.totalPages > 1" class="catalog-pagination">
+      <button class="button secondary" type="button" :disabled="loading || orders.number === 0"
+        @click="load(orders.number - 1)">이전</button>
+      <span>{{ orders.number + 1 }} / {{ orders.totalPages }}</span>
+      <button class="button secondary" type="button"
+        :disabled="loading || orders.number + 1 >= orders.totalPages"
+        @click="load(orders.number + 1)">다음</button>
+    </div>
+    <button class="button secondary refresh-button" type="button" :disabled="loading"
+      @click="load(orders?.number ?? 0)">주문 상태 새로고침</button>
+  </div>
+</template>
