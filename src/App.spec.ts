@@ -3,8 +3,9 @@ import { renderToString } from '@vue/server-renderer'
 import { expect, it } from 'vitest'
 import App from './App.vue'
 
-it('공구공구 시작 화면을 렌더링한다', async () => {
+it('상품 정보를 불러오는 동안 상태를 알린다', async () => {
   const html = await renderToString(createSSRApp(App))
 
-  expect(html).toContain('함께 사는 즐거움')
+  expect(html).toContain('공구공구')
+  expect(html).toContain('상품 정보를 불러오는 중입니다.')
 })

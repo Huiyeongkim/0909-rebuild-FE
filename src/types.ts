@@ -1,0 +1,25 @@
+export interface Product {
+  id: number
+  name: string
+  description: string
+  category: string
+  thumbnailUrl: string | null
+  detailImageUrls: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProductInput {
+  name: string
+  description: string
+  category: string
+}
+
+export interface ProductImage {
+  id: number
+  productId: number
+  kind: 'THUMBNAIL' | 'DETAIL'
+  mimeType: string
+  sizeBytes: number
+  url: string
+}
