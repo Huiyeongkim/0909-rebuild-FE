@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, applyForOperator, approveOperatorApplication, cancelOrder, createAddress, createProduct,
+import { ApiRequestError, applyForOperator, approveOperatorApplication, approveOrderReturn, cancelOrder, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOwnGroupBuys,
-  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification, searchGroupBuys,
+  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification, rejectOrderReturn,
+  requestOrderReturn, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -272,6 +273,8 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
     unitPrice: 10000, quantity: 1, totalPrice: 10000, pointAmount: 3000, tossAmount: 7000,
     tossOrderId: 'gonggu-order-10', status: 'PAYMENT_PENDING', paymentStatus: 'PENDING',
     paymentExpiresAt: '2026-12-24T00:10:00Z', cancellable: true, shipmentStatus: null,
+    deliveredAt: null, returnable: false, returnStatus: null, returnReason: null,
+    returnRejectionReason: null, returnRequestedAt: null,
     nextShipmentTransitionAt: null, shippingAddress: { recipientName: '구매자', phone: '01012345678',
       postalCode: '12345', addressLine1: '서울시', addressLine2: null },
     createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
@@ -288,6 +291,17 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
     .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'cancel-token' }), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, status: 'CANCEL_REQUESTED',
       paymentStatus: 'CANCEL_PENDING', cancellable: false }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'return-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, returnable: false,
+      returnStatus: 'REQUESTED', returnReason: '불량', returnRequestedAt: '2026-12-24T00:00:00Z' }),
+      { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'approval-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, returnStatus: 'REFUND_PENDING',
+      returnReason: '불량', returnRequestedAt: '2026-12-24T00:00:00Z' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'rejection-token' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, returnStatus: 'REJECTED',
+      returnReason: '불량', returnRejectionReason: '기준 미충족',
+      returnRequestedAt: '2026-12-24T00:00:00Z' }), { status: 200 }))
   vi.stubGlobal('fetch', fetchMock)
 
   expect(await createOrder(7, { quantity: 1, pointAmount: 3000, addressId: 2 }, 'retry-key-123'))
@@ -296,6 +310,9 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   expect((await listMyOrders()).content).toEqual([order])
   expect((await listOperatorOrders(7, 0, 10, 'PAYMENT_PENDING')).content).toEqual([order])
   expect((await cancelOrder(10)).status).toBe('CANCEL_REQUESTED')
+  expect((await requestOrderReturn(10, '불량')).returnStatus).toBe('REQUESTED')
+  expect((await approveOrderReturn(7, 10)).returnStatus).toBe('REFUND_PENDING')
+  expect((await rejectOrderReturn(7, 10, '기준 미충족')).returnStatus).toBe('REJECTED')
   const [createPath, createInit] = fetchMock.mock.calls[1] as [string, RequestInit]
   const [confirmPath, confirmInit] = fetchMock.mock.calls[3] as [string, RequestInit]
   expect(createPath).toBe('/api/group-buys/7/orders')
@@ -309,6 +326,12 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
   expect(fetchMock.mock.calls[7][0]).toBe('/api/orders/10/cancellation')
   expect(new Headers((fetchMock.mock.calls[7][1] as RequestInit).headers).get('X-CSRF-TOKEN'))
     .toBe('cancel-token')
+  expect(fetchMock.mock.calls[9][0]).toBe('/api/orders/10/return')
+  expect(JSON.parse((fetchMock.mock.calls[9][1] as RequestInit).body as string)).toEqual({ reason: '불량' })
+  expect(fetchMock.mock.calls[11][0]).toBe('/api/operator/group-buys/7/orders/10/return/approval')
+  expect(fetchMock.mock.calls[13][0]).toBe('/api/operator/group-buys/7/orders/10/return/rejection')
+  expect(JSON.parse((fetchMock.mock.calls[13][1] as RequestInit).body as string))
+    .toEqual({ reason: '기준 미충족' })
 
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...order,
     shipmentStatus: 'UNKNOWN' }), { status: 200 })))

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ApiRequestError, createGroupBuy, listOwnGroupBuys, openGroupBuy, requestMessage,
-  listOperatorOrders, updateGroupBuy } from '../../api'
+import { ApiRequestError, approveOrderReturn, createGroupBuy, listOwnGroupBuys, openGroupBuy,
+  rejectOrderReturn, requestMessage, listOperatorOrders, updateGroupBuy } from '../../api'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, ShipmentStatus } from '../../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
@@ -16,6 +16,10 @@ const success = ref('')
 const orders = ref<OrderPage | null>(null)
 const ordersLoading = ref(false)
 const ordersError = ref('')
+const ordersNotice = ref('')
+const returnBusyId = ref<number | null>(null)
+const returnRejectId = ref<number | null>(null)
+const returnRejectReason = ref('')
 const orderIdFilter = ref('')
 const orderStatusFilter = ref<OrderStatus | ''>('')
 
@@ -40,7 +44,7 @@ function statusText(status: GroupBuy['status']): string {
 
 function shipmentText(status: ShipmentStatus): string {
   return { REQUESTED: '배송 요청', IN_TRANSIT: '배송 중', DELIVERED: '배송 완료',
-    CANCELLED: '배송 취소' }[status]
+    CANCELLED: '배송 취소', RETURNED: '반품 완료' }[status]
 }
 
 function choose(item: GroupBuy, initialOrderId: number | null = null) {
@@ -55,6 +59,9 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   error.value = ''
   success.value = ''
   orders.value = null
+  ordersNotice.value = ''
+  returnRejectId.value = null
+  returnRejectReason.value = ''
   orderIdFilter.value = initialOrderId === null ? '' : String(initialOrderId)
   orderStatusFilter.value = ''
   void loadOrders()
@@ -72,6 +79,9 @@ function newDraft() {
   error.value = ''
   success.value = ''
   orders.value = null
+  ordersNotice.value = ''
+  returnRejectId.value = null
+  returnRejectReason.value = ''
 }
 
 async function loadOrders(page = 0) {
@@ -91,6 +101,48 @@ async function loadOrders(page = 0) {
     else ordersError.value = requestMessage(cause)
   } finally {
     ordersLoading.value = false
+  }
+}
+
+async function approveReturn(orderId: number) {
+  if (selectedId.value === null || !window.confirm(`주문 #${orderId}의 반품을 승인하고 전액 환불할까요?`)) return
+  returnBusyId.value = orderId
+  ordersError.value = ''
+  ordersNotice.value = ''
+  try {
+    const result = await approveOrderReturn(selectedId.value, orderId)
+    await loadOrders(orders.value?.number ?? 0)
+    ordersNotice.value = result.returnStatus === 'REFUND_PENDING'
+      ? '반품을 승인했습니다. Toss 취소 확인 후 환불이 완료됩니다.' : '반품 환불을 완료했습니다.'
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else ordersError.value = requestMessage(cause)
+  } finally {
+    returnBusyId.value = null
+  }
+}
+
+async function rejectReturn(orderId: number) {
+  if (selectedId.value === null) return
+  const reason = returnRejectReason.value.trim()
+  if (!reason || reason.length > 500) {
+    ordersError.value = '반려 사유를 1~500자로 입력해 주세요.'
+    return
+  }
+  returnBusyId.value = orderId
+  ordersError.value = ''
+  ordersNotice.value = ''
+  try {
+    await rejectOrderReturn(selectedId.value, orderId, reason)
+    returnRejectId.value = null
+    returnRejectReason.value = ''
+    await loadOrders(orders.value?.number ?? 0)
+    ordersNotice.value = '반품 요청을 반려했습니다.'
+  } catch (cause) {
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else ordersError.value = requestMessage(cause)
+  } finally {
+    returnBusyId.value = null
   }
 }
 
@@ -265,12 +317,41 @@ onMounted(() => { void load() })
       </form>
       <p v-if="ordersLoading" class="muted" aria-live="polite">주문을 불러오는 중입니다.</p>
       <p v-if="ordersError" class="notice error" role="alert">{{ ordersError }}</p>
+      <p v-if="ordersNotice" class="notice success" role="status">{{ ordersNotice }}</p>
       <p v-if="orders && orders.content.length === 0" class="empty-state">해당하는 주문이 없습니다.</p>
       <ul v-if="orders?.content.length" class="operator-order-list">
         <li v-for="order in orders.content" :key="order.id">
           <strong>#{{ order.id }} · {{ order.status }}</strong>
           <span>{{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</span>
           <span v-if="order.shipmentStatus">{{ shipmentText(order.shipmentStatus) }}</span>
+          <span v-if="order.returnStatus">반품:
+            {{ { REQUESTED: '심사 대기', REJECTED: '반려', REFUND_PENDING: '환불 처리 중',
+              REFUNDED: '환불 완료' }[order.returnStatus] }}</span>
+          <span v-if="order.returnReason" class="muted">반품 사유: {{ order.returnReason }}</span>
+          <span v-if="order.returnRejectionReason" class="muted">
+            반려 사유: {{ order.returnRejectionReason }}</span>
+          <div v-if="order.returnStatus === 'REQUESTED'" class="return-review">
+            <div class="form-actions">
+              <button class="button" type="button" :disabled="returnBusyId !== null"
+                @click="approveReturn(order.id)">
+                {{ returnBusyId === order.id ? '처리 중...' : '반품 승인' }}
+              </button>
+              <button v-if="returnRejectId !== order.id" class="button secondary" type="button"
+                :disabled="returnBusyId !== null"
+                @click="returnRejectId = order.id; returnRejectReason = ''">반려</button>
+            </div>
+            <form v-if="returnRejectId === order.id" class="form-stack return-form"
+              @submit.prevent="rejectReturn(order.id)">
+              <label :for="`return-reject-${order.id}`">반려 사유</label>
+              <textarea :id="`return-reject-${order.id}`" v-model="returnRejectReason" rows="3"
+                maxlength="500" required :disabled="returnBusyId !== null" />
+              <div class="form-actions">
+                <button class="button" type="submit" :disabled="returnBusyId !== null">반려 확정</button>
+                <button class="button secondary" type="button" :disabled="returnBusyId !== null"
+                  @click="returnRejectId = null; returnRejectReason = ''">닫기</button>
+              </div>
+            </form>
+          </div>
           <span class="muted">{{ new Date(order.createdAt).toLocaleString('ko-KR') }}</span>
         </li>
       </ul>

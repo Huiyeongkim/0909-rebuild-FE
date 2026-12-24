@@ -122,7 +122,8 @@ export interface PointTransactionPage {
 
 export type OrderStatus = 'PAYMENT_PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_REQUESTED' | 'CANCELLED'
 export type PaymentStatus = 'PENDING' | 'PAID' | 'EXPIRED' | 'CANCEL_PENDING' | 'CANCELLED'
-export type ShipmentStatus = 'REQUESTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
+export type ShipmentStatus = 'REQUESTED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED' | 'RETURNED'
+export type OrderReturnStatus = 'REQUESTED' | 'REJECTED' | 'REFUND_PENDING' | 'REFUNDED'
 
 export interface ShippingAddress {
   recipientName: string
@@ -149,6 +150,12 @@ export interface Order {
   cancellable: boolean
   shipmentStatus: ShipmentStatus | null
   nextShipmentTransitionAt: string | null
+  deliveredAt: string | null
+  returnable: boolean
+  returnStatus: OrderReturnStatus | null
+  returnReason: string | null
+  returnRejectionReason: string | null
+  returnRequestedAt: string | null
   shippingAddress: ShippingAddress
   createdAt: string
   updatedAt: string

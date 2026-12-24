@@ -1,6 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
   NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
-  OrderStatus, PaymentStatus, PointBalance,
+  OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
@@ -107,7 +107,8 @@ function parseGroupBuyPage(value: unknown): GroupBuyPage {
 function parseOrder(value: unknown): Order {
   const statuses: OrderStatus[] = ['PAYMENT_PENDING', 'PAID', 'EXPIRED', 'CANCEL_REQUESTED', 'CANCELLED']
   const paymentStatuses: PaymentStatus[] = ['PENDING', 'PAID', 'EXPIRED', 'CANCEL_PENDING', 'CANCELLED']
-  const shipmentStatuses: ShipmentStatus[] = ['REQUESTED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED']
+  const shipmentStatuses: ShipmentStatus[] = ['REQUESTED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED']
+  const returnStatuses: OrderReturnStatus[] = ['REQUESTED', 'REJECTED', 'REFUND_PENDING', 'REFUNDED']
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
     || typeof value.productName !== 'string'
     || !(value.productThumbnailUrl === null || typeof value.productThumbnailUrl === 'string')
@@ -120,6 +121,12 @@ function parseOrder(value: unknown): Order {
     || typeof value.cancellable !== 'boolean'
     || !(value.shipmentStatus === null || shipmentStatuses.includes(value.shipmentStatus as ShipmentStatus))
     || !(value.nextShipmentTransitionAt === null || typeof value.nextShipmentTransitionAt === 'string')
+    || !(value.deliveredAt === null || typeof value.deliveredAt === 'string')
+    || typeof value.returnable !== 'boolean'
+    || !(value.returnStatus === null || returnStatuses.includes(value.returnStatus as OrderReturnStatus))
+    || !(value.returnReason === null || typeof value.returnReason === 'string')
+    || !(value.returnRejectionReason === null || typeof value.returnRejectionReason === 'string')
+    || !(value.returnRequestedAt === null || typeof value.returnRequestedAt === 'string')
     || !isObject(value.shippingAddress)
     || typeof value.shippingAddress.recipientName !== 'string'
     || typeof value.shippingAddress.phone !== 'string'
@@ -387,6 +394,21 @@ export async function confirmTossPayment(id: number, paymentKey: string,
 
 export async function cancelOrder(id: number): Promise<Order> {
   return parseOrder(await send(`/orders/${id}/cancellation`, { method: 'POST' }, true))
+}
+
+export async function requestOrderReturn(id: number, reason: string): Promise<Order> {
+  return parseOrder(await send(`/orders/${id}/return`,
+    { method: 'POST', ...jsonBody({ reason }) }, true))
+}
+
+export async function approveOrderReturn(groupBuyId: number, orderId: number): Promise<Order> {
+  return parseOrder(await send(`/operator/group-buys/${groupBuyId}/orders/${orderId}/return/approval`,
+    { method: 'POST' }, true))
+}
+
+export async function rejectOrderReturn(groupBuyId: number, orderId: number, reason: string): Promise<Order> {
+  return parseOrder(await send(`/operator/group-buys/${groupBuyId}/orders/${orderId}/return/rejection`,
+    { method: 'POST', ...jsonBody({ reason }) }, true))
 }
 
 export async function listOperatorNotifications(page = 0, size = 20): Promise<NotificationPage> {
