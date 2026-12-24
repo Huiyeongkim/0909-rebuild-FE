@@ -5,12 +5,15 @@ import { resolveSession } from './session'
 import type { OperatorApplication, Product } from './types'
 import AddressBookView from './components/AddressBookView.vue'
 import AdminApplicationView from './components/AdminApplicationView.vue'
+import GroupBuyCatalogView from './components/GroupBuyCatalogView.vue'
 import LoginForm from './components/LoginForm.vue'
 import MemberApplicationView from './components/MemberApplicationView.vue'
 import ProductDashboard from './components/ProductDashboard.vue'
+import OperatorGroupBuyView from './components/OperatorGroupBuyView.vue'
 import SignupForm from './components/SignupForm.vue'
 
-type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator' | 'addresses' | 'error'
+type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
+  | 'addresses' | 'catalog' | 'operator-buys' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
@@ -22,6 +25,12 @@ const signupBusy = ref(false)
 const signupError = ref('')
 const signupSuccess = ref('')
 const pageError = ref('')
+const catalogReturn = ref<View>('guest')
+
+function showCatalog() {
+  catalogReturn.value = view.value
+  view.value = 'catalog'
+}
 
 function showSignup() {
   signupError.value = ''
@@ -99,8 +108,14 @@ onMounted(() => { void loadSession() })
     <header class="site-header">
       <span class="brand">공구공구</span>
       <span class="header-caption">공동구매 서비스</span>
-      <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
-        class="button secondary header-action" type="button" @click="view = 'addresses'">내 배송지</button>
+      <div class="header-actions">
+        <button v-if="view !== 'loading' && view !== 'catalog' && view !== 'error'"
+          class="button secondary" type="button" @click="showCatalog">공동구매 보기</button>
+        <button v-if="view === 'operator'" class="button secondary" type="button"
+          @click="view = 'operator-buys'">내 공동구매</button>
+        <button v-if="view === 'member' || view === 'admin' || view === 'operator'"
+          class="button secondary" type="button" @click="view = 'addresses'">내 배송지</button>
+      </div>
     </header>
 
     <main class="page-content">
@@ -115,6 +130,9 @@ onMounted(() => { void loadSession() })
         @signup="signUp" @login="showLogin" />
       <AddressBookView v-else-if="view === 'addresses'" @back="loadSession"
         @session-expired="loadSession" />
+      <GroupBuyCatalogView v-else-if="view === 'catalog'" @back="view = catalogReturn" />
+      <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
+        @back="loadSession" @session-expired="loadSession" />
       <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
         @logout="signOut" @session-expired="loadSession" />
       <AdminApplicationView v-else-if="view === 'admin'" :initial-applications="adminApplications"

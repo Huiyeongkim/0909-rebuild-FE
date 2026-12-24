@@ -26,6 +26,8 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
   background: #fff;
 }
 .header-action { margin-left: auto; }
+.header-actions { display: flex; gap: 8px; margin-left: auto; }
+.header-actions .button { min-height: 38px; padding: 6px 12px; font-size: 0.85rem; }
 .brand { color: #126b53; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.05em; }
 .header-caption { color: #6a7975; font-size: 0.86rem; }
 .page-content { width: min(100% - 40px, 1120px); margin: 0 auto; padding: 44px 0 80px; }
@@ -144,6 +146,24 @@ h2 { margin-bottom: 20px; font-size: 1.15rem; letter-spacing: -0.025em; }
 .address-card p { margin: 8px 0 0; color: #637671; }
 .address-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
 .address-actions .button { min-height: 38px; padding: 6px 12px; font-size: 0.85rem; }
+.catalog-search { padding: 22px; border: 1px solid #dce9e1; border-radius: 16px; background: white; margin-bottom: 24px; }
+.catalog-search label { display: block; margin-bottom: 10px; font-weight: 700; }
+.catalog-search-row { display: flex; gap: 10px; }
+.catalog-search-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #cddbd2; border-radius: 9px; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+.catalog-card { display: block; width: 100%; height: 100%; overflow: hidden; padding: 0; border: 1px solid #dce9e1; border-radius: 16px; background: white; text-align: left; }
+.catalog-card:hover { border-color: #8cc8ac; box-shadow: 0 8px 25px rgb(19 66 45 / 8%); }
+.catalog-card img { display: block; width: 100%; height: 170px; object-fit: cover; }
+.catalog-card-content { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 18px; }
+.catalog-card-content strong { font-size: 1.1rem; }
+.catalog-price { color: #126b53; font-size: 1.25rem; font-weight: 800; }
+.catalog-pagination { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 28px; }
+.catalog-back { margin-bottom: 18px; }
+.catalog-detail { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.2fr); gap: 28px; }
+.catalog-detail-image img { width: 100%; max-height: 400px; object-fit: cover; border-radius: 10px; }
+.catalog-detail-images { grid-column: 1 / -1; display: grid; gap: 16px; }
+.catalog-detail-images img { max-width: 100%; border-radius: 10px; }
+.catalog-list-heading { margin-top: 0; }
 
 @media (max-width: 760px) {
   .site-header { padding: 0 20px; }
@@ -154,4 +174,8 @@ h2 { margin-bottom: 20px; font-size: 1.15rem; letter-spacing: -0.025em; }
   .page-heading .button { flex: none; }
   .login-panel { margin-top: 28px; padding: 28px 22px; }
   .application-card { align-items: flex-start; flex-direction: column; }
+  .header-caption { display: none; }
+  .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .header-actions .button { min-height: 32px; padding: 4px 8px; font-size: 0.72rem; }
+  .catalog-detail { grid-template-columns: 1fr; }
 }
