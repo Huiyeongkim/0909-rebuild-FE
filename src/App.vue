@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { ApiRequestError, listProducts, login, logout, requestMessage, signup } from './api'
-import type { Product } from './types'
+import { login, logout, requestMessage, signup } from './api'
+import { resolveSession } from './session'
+import type { OperatorApplication, Product } from './types'
+import AdminApplicationView from './components/AdminApplicationView.vue'
 import LoginForm from './components/LoginForm.vue'
+import MemberApplicationView from './components/MemberApplicationView.vue'
 import ProductDashboard from './components/ProductDashboard.vue'
 import SignupForm from './components/SignupForm.vue'
 
-type View = 'loading' | 'guest' | 'signup' | 'operator' | 'forbidden' | 'error'
+type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator' | 'error'
 
 const view = ref<View>('loading')
 const products = ref<Product[]>([])
+const memberApplication = ref<OperatorApplication | null>(null)
+const adminApplications = ref<OperatorApplication[]>([])
 const loginBusy = ref(false)
 const loginError = ref('')
 const signupBusy = ref(false)
@@ -43,21 +48,18 @@ async function signUp(email: string, password: string) {
   }
 }
 
-async function loadProducts() {
+async function loadSession() {
   view.value = 'loading'
   pageError.value = ''
   try {
-    products.value = await listProducts()
-    view.value = 'operator'
+    const session = await resolveSession()
+    view.value = session.kind
+    if (session.kind === 'operator') products.value = session.products
+    if (session.kind === 'member') memberApplication.value = session.application
+    if (session.kind === 'admin') adminApplications.value = session.applications
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401) {
-      view.value = 'guest'
-    } else if (error instanceof ApiRequestError && error.status === 403) {
-      view.value = 'forbidden'
-    } else {
-      pageError.value = requestMessage(error)
-      view.value = 'error'
-    }
+    pageError.value = requestMessage(error)
+    view.value = 'error'
   }
 }
 
@@ -67,7 +69,7 @@ async function signIn(email: string, password: string) {
   signupSuccess.value = ''
   try {
     await login(email, password)
-    await loadProducts()
+    await loadSession()
   } catch (error) {
     loginError.value = requestMessage(error)
   } finally {
@@ -80,43 +82,44 @@ async function signOut() {
   try {
     await logout()
     products.value = []
+    memberApplication.value = null
+    adminApplications.value = []
     view.value = 'guest'
   } catch (error) {
     pageError.value = requestMessage(error)
   }
 }
 
-onMounted(() => { void loadProducts() })
+onMounted(() => { void loadSession() })
 </script>
 
 <template>
   <div class="app-frame">
     <header class="site-header">
       <span class="brand">공구공구</span>
-      <span class="header-caption">운영자 상품 관리</span>
+      <span class="header-caption">공동구매 서비스</span>
     </header>
 
     <main class="page-content">
       <p v-if="pageError" class="notice error" role="alert">{{ pageError }}</p>
 
       <div v-if="view === 'loading'" class="center-panel" aria-live="polite">
-        <p>상품 정보를 불러오는 중입니다.</p>
+        <p>계정 정보를 불러오는 중입니다.</p>
       </div>
       <LoginForm v-else-if="view === 'guest'" :busy="loginBusy" :error="loginError"
         :success="signupSuccess" @login="signIn" @signup="showSignup" />
       <SignupForm v-else-if="view === 'signup'" :busy="signupBusy" :error="signupError"
         @signup="signUp" @login="showLogin" />
+      <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
+        @logout="signOut" @session-expired="loadSession" />
+      <AdminApplicationView v-else-if="view === 'admin'" :initial-applications="adminApplications"
+        @logout="signOut" @session-expired="loadSession" />
       <ProductDashboard v-else-if="view === 'operator'" :initial-products="products"
-        @logout="signOut" @session-expired="loadProducts" />
-      <div v-else-if="view === 'forbidden'" class="center-panel">
-        <h1>운영자 권한이 필요합니다</h1>
-        <p>현재 상품 관리 화면은 승인된 운영자만 사용할 수 있습니다. 승인 후 다시 로그인해 주세요.</p>
-        <button class="button secondary" type="button" @click="signOut">로그아웃</button>
-      </div>
+        @logout="signOut" @session-expired="loadSession" />
       <div v-else class="center-panel">
         <h1>서비스에 연결할 수 없습니다</h1>
         <p>백엔드 실행 상태를 확인한 뒤 다시 시도해 주세요.</p>
-        <button class="button" type="button" @click="loadProducts">다시 시도</button>
+        <button class="button" type="button" @click="loadSession">다시 시도</button>
       </div>
     </main>
   </div>

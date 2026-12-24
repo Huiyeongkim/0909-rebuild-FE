@@ -15,8 +15,8 @@ function submit() {
 <template>
   <section class="login-panel">
     <p class="eyebrow">운영자 공간</p>
-    <h1>상품을 함께 준비해요</h1>
-    <p class="muted">승인된 운영자 계정으로 로그인하면 상품을 관리할 수 있습니다.</p>
+    <h1>공구공구에 로그인</h1>
+    <p class="muted">회원, 운영자, 관리자 계정으로 로그인할 수 있습니다.</p>
 
     <form class="form-stack" @submit.prevent="submit">
       <label for="login-email">이메일</label>
