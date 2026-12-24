@@ -1,5 +1,5 @@
-import type { Address, AddressInput, OperatorApplication, Product, ProductImage, ProductInput,
-  SignupResponse } from './types'
+import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
+  OperatorApplication, Product, ProductImage, ProductInput, SignupResponse } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -72,6 +72,34 @@ function parseAddress(value: unknown): Address {
     return invalidResponse()
   }
   return value as unknown as Address
+}
+
+function parseGroupBuy(value: unknown): GroupBuy {
+  const statuses: GroupBuyStatus[] = ['DRAFT', 'OPEN', 'CLOSING', 'SUCCEEDED', 'FAILED']
+  if (!isObject(value) || typeof value.id !== 'number' || typeof value.productId !== 'number'
+    || typeof value.productName !== 'string' || typeof value.productDescription !== 'string'
+    || typeof value.category !== 'string' || typeof value.title !== 'string'
+    || typeof value.unitPrice !== 'number' || typeof value.targetQuantity !== 'number'
+    || typeof value.maxQuantity !== 'number' || typeof value.paidQuantity !== 'number'
+    || !(value.finalPaidQuantity === null || typeof value.finalPaidQuantity === 'number')
+    || typeof value.startsAt !== 'string' || typeof value.endsAt !== 'string'
+    || !statuses.includes(value.status as GroupBuyStatus)
+    || !(value.thumbnailUrl === null || typeof value.thumbnailUrl === 'string')
+    || !Array.isArray(value.detailImageUrls)
+    || !value.detailImageUrls.every((url) => typeof url === 'string')
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') {
+    return invalidResponse()
+  }
+  return value as unknown as GroupBuy
+}
+
+function parseGroupBuyPage(value: unknown): GroupBuyPage {
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number') {
+    return invalidResponse()
+  }
+  return { content: value.content.map(parseGroupBuy), totalElements: value.totalElements,
+    totalPages: value.totalPages, number: value.number }
 }
 
 async function csrfToken(): Promise<string> {
@@ -204,6 +232,36 @@ export async function deleteProductImage(productId: number, imageId: number): Pr
 
 export function productImageUrl(path: string): string {
   return `${apiBase}${path}`
+}
+
+export async function searchGroupBuys(q = '', page = 0): Promise<GroupBuyPage> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (q.trim()) params.set('q', q.trim())
+  return parseGroupBuyPage(await send(`/group-buys?${params}`))
+}
+
+export async function getGroupBuy(id: number): Promise<GroupBuy> {
+  return parseGroupBuy(await send(`/group-buys/${id}`))
+}
+
+export async function listOwnGroupBuys(): Promise<GroupBuy[]> {
+  const body = await send('/operator/group-buys')
+  if (!Array.isArray(body)) return invalidResponse()
+  return body.map(parseGroupBuy)
+}
+
+export async function createGroupBuy(input: GroupBuyInput): Promise<GroupBuy> {
+  return parseGroupBuy(await send('/operator/group-buys',
+    { method: 'POST', ...jsonBody(input) }, true))
+}
+
+export async function updateGroupBuy(id: number, input: Omit<GroupBuyInput, 'productId'>): Promise<GroupBuy> {
+  return parseGroupBuy(await send(`/operator/group-buys/${id}`,
+    { method: 'PATCH', ...jsonBody(input) }, true))
+}
+
+export async function openGroupBuy(id: number): Promise<GroupBuy> {
+  return parseGroupBuy(await send(`/operator/group-buys/${id}/open`, { method: 'POST' }, true))
 }
 
 export function requestMessage(error: unknown): string {

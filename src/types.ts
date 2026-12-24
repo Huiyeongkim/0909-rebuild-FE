@@ -59,3 +59,43 @@ export interface AddressInput {
   addressLine2: string
   isDefault: boolean
 }
+
+export type GroupBuyStatus = 'DRAFT' | 'OPEN' | 'CLOSING' | 'SUCCEEDED' | 'FAILED'
+
+export interface GroupBuy {
+  id: number
+  productId: number
+  productName: string
+  productDescription: string
+  category: string
+  title: string
+  unitPrice: number
+  targetQuantity: number
+  maxQuantity: number
+  paidQuantity: number
+  finalPaidQuantity: number | null
+  startsAt: string
+  endsAt: string
+  status: GroupBuyStatus
+  thumbnailUrl: string | null
+  detailImageUrls: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface GroupBuyInput {
+  productId: number
+  title: string
+  unitPrice: number
+  targetQuantity: number
+  maxQuantity: number
+  startsAt: string
+  endsAt: string
+}
+
+export interface GroupBuyPage {
+  content: GroupBuy[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
