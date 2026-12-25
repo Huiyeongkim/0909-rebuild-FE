@@ -134,10 +134,30 @@ export interface SettlementCandidate {
   grossOrderAmount: number
   pointAmount: number
   tossAmount: number
+  platformFeeRatePercent: number
+  platformFeeAmount: number
+  estimatedSellerAmount: number
 }
 
 export interface SettlementCandidatePage {
   content: SettlementCandidate[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
+
+export interface RefundExclusion {
+  orderId: number
+  groupBuyId: number
+  cancellationReason: CancellationReason
+  cancellationCompletedAt: string
+  refundPointAmount: number
+  refundTossAmount: number
+  totalRefundAmount: number
+}
+
+export interface RefundExclusionPage {
+  content: RefundExclusion[]
   totalElements: number
   totalPages: number
   number: number

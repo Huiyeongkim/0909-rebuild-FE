@@ -1,6 +1,6 @@
 import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, GroupBuyStatus,
   NotificationPage, OperatorApplication, OperatorNotification, Order, OrderInput, OrderPage,
-  OrderRecoveryPage,
+  OrderRecoveryPage, RefundExclusionPage,
   OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance, SettlementCandidatePage,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
 
@@ -178,8 +178,23 @@ function parseSettlementCandidatePage(value: unknown): SettlementCandidatePage {
     || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
       && typeof item.groupBuyId === 'number' && typeof item.deliveredAt === 'string'
       && typeof item.grossOrderAmount === 'number' && typeof item.pointAmount === 'number'
-      && typeof item.tossAmount === 'number')) return invalidResponse()
+      && typeof item.tossAmount === 'number' && item.platformFeeRatePercent === 5
+      && typeof item.platformFeeAmount === 'number'
+      && typeof item.estimatedSellerAmount === 'number')) return invalidResponse()
   return value as unknown as SettlementCandidatePage
+}
+
+function parseRefundExclusionPage(value: unknown): RefundExclusionPage {
+  const reasons = ['CUSTOMER_REQUEST', 'GROUP_BUY_FAILED', 'RETURN_APPROVED']
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
+    || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
+      && typeof item.groupBuyId === 'number' && reasons.includes(item.cancellationReason as string)
+      && typeof item.cancellationCompletedAt === 'string'
+      && typeof item.refundPointAmount === 'number'
+      && typeof item.refundTossAmount === 'number'
+      && typeof item.totalRefundAmount === 'number')) return invalidResponse()
+  return value as unknown as RefundExclusionPage
 }
 
 function parseOrderRecoveryPage(value: unknown): OrderRecoveryPage {
@@ -456,6 +471,11 @@ export async function listOperatorOrders(groupBuyId: number, page = 0,
 export async function listSettlementCandidates(groupBuyId: number, page = 0): Promise<SettlementCandidatePage> {
   return parseSettlementCandidatePage(
     await send(`/operator/group-buys/${groupBuyId}/orders/settlement-candidates?page=${page}`))
+}
+
+export async function listRefundExclusions(groupBuyId: number, page = 0): Promise<RefundExclusionPage> {
+  return parseRefundExclusionPage(
+    await send(`/operator/group-buys/${groupBuyId}/orders/refund-exclusions?page=${page}`))
 }
 
 export async function confirmTossPayment(id: number, paymentKey: string,
