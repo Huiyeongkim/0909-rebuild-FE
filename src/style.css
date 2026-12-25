@@ -32,6 +32,7 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .header-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .header-login { min-height: 34px !important; padding: 6px 13px !important; border-color: #cfcfcf !important; background: #fff !important; color: var(--ink) !important; font-size: .83rem; }
 .header-login:hover { border-color: var(--ink) !important; background: #fff !important; }
+.header-demo { min-height: 34px; padding: 6px 10px; font-size: .83rem; white-space: nowrap; }
 .page-content { width: min(100% - 48px, 1200px); margin: 0 auto; padding: 42px 0 90px; }
 .eyebrow { margin: 0 0 8px; color: var(--muted); font-size: .79rem; font-weight: 600; }
 
