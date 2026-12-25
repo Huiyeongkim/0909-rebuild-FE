@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, approveOrderReturn, createGroupBuy, listOwnGroupBuys, openGroupBuy,
-  rejectOrderReturn, requestMessage, listOperatorOrders, listSettlementCandidates, updateGroupBuy } from '../../api'
+  rejectOrderReturn, requestMessage, listOperatorOrders, listRefundExclusions,
+  listSettlementCandidates, updateGroupBuy } from '../../api'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
-  ShipmentStatus } from '../../types'
+  RefundExclusionPage, ShipmentStatus } from '../../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
 const emit = defineEmits<{ back: []; 'session-expired': [] }>()
@@ -21,6 +22,9 @@ const ordersNotice = ref('')
 const candidates = ref<SettlementCandidatePage | null>(null)
 const candidatesLoading = ref(false)
 const candidatesError = ref('')
+const refundExclusions = ref<RefundExclusionPage | null>(null)
+const refundExclusionsLoading = ref(false)
+const refundExclusionsError = ref('')
 const returnBusyId = ref<number | null>(null)
 const returnRejectId = ref<number | null>(null)
 const returnRejectReason = ref('')
@@ -66,6 +70,9 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   candidates.value = null
   candidatesLoading.value = false
   candidatesError.value = ''
+  refundExclusions.value = null
+  refundExclusionsLoading.value = false
+  refundExclusionsError.value = ''
   ordersNotice.value = ''
   returnRejectId.value = null
   returnRejectReason.value = ''
@@ -89,6 +96,9 @@ function newDraft() {
   candidates.value = null
   candidatesLoading.value = false
   candidatesError.value = ''
+  refundExclusions.value = null
+  refundExclusionsLoading.value = false
+  refundExclusionsError.value = ''
   ordersNotice.value = ''
   returnRejectId.value = null
   returnRejectReason.value = ''
@@ -132,6 +142,24 @@ async function loadCandidates(page = 0) {
   }
 }
 
+async function loadRefundExclusions(page = 0) {
+  if (selectedId.value === null) return
+  const groupBuyId = selectedId.value
+  refundExclusionsLoading.value = true
+  refundExclusionsError.value = ''
+  try {
+    const result = await listRefundExclusions(groupBuyId, page)
+    if (selectedId.value === groupBuyId) refundExclusions.value = result
+  } catch (cause) {
+    if (selectedId.value === groupBuyId) {
+      if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+      else refundExclusionsError.value = requestMessage(cause)
+    }
+  } finally {
+    if (selectedId.value === groupBuyId) refundExclusionsLoading.value = false
+  }
+}
+
 async function approveReturn(orderId: number) {
   if (selectedId.value === null || !window.confirm(`주문 #${orderId}의 반품을 승인하고 전액 환불할까요?`)) return
   returnBusyId.value = orderId
@@ -141,6 +169,7 @@ async function approveReturn(orderId: number) {
     const result = await approveOrderReturn(selectedId.value, orderId)
     await loadOrders(orders.value?.number ?? 0)
     if (candidates.value) await loadCandidates(candidates.value.number)
+    if (refundExclusions.value) await loadRefundExclusions(refundExclusions.value.number)
     ordersNotice.value = result.returnStatus === 'REFUND_PENDING'
       ? '반품을 승인했습니다. Toss 취소 확인 후 환불이 완료됩니다.' : '반품 환불을 완료했습니다.'
   } catch (cause) {
@@ -401,8 +430,8 @@ onMounted(() => { void load() })
       </div>
     </section>
     <section v-if="selected?.status === 'SUCCEEDED'" class="panel operator-orders">
-      <h2>정산 대상 후보</h2>
-      <p class="muted">배송 완료 후 반품 가능 기간 14일이 지난 주문입니다. 표시 금액은 주문 총액이며 수수료와 실제 지급액은 포함하지 않습니다.</p>
+      <h2>정산 예상 명세</h2>
+      <p class="muted">가상 배송 완료 후 14일이 지난 주문입니다. 주문 총액의 판매수수료 5%를 제외한 시연용 예상액이며 실제 지급 가능 금액은 아닙니다. 공통 포인트와 PG 비용은 플랫폼 부담입니다.</p>
       <button class="button secondary" type="button" :disabled="candidatesLoading"
         @click="loadCandidates(candidates?.number ?? 0)">
         {{ candidates ? '후보 새로고침' : '후보 조회' }}</button>
@@ -415,6 +444,9 @@ onMounted(() => { void load() })
           <span>주문 총액 {{ candidate.grossOrderAmount.toLocaleString() }}원</span>
           <span class="muted">포인트 {{ candidate.pointAmount.toLocaleString() }}P ·
             Toss {{ candidate.tossAmount.toLocaleString() }}원</span>
+          <span>판매수수료 {{ candidate.platformFeeRatePercent }}% ·
+            {{ candidate.platformFeeAmount.toLocaleString() }}원</span>
+          <strong>예상 판매자 정산액 {{ candidate.estimatedSellerAmount.toLocaleString() }}원</strong>
           <span class="muted">배송 완료 {{ new Date(candidate.deliveredAt).toLocaleString('ko-KR') }}</span>
         </li>
       </ul>
@@ -426,6 +458,34 @@ onMounted(() => { void load() })
         <button class="button secondary" type="button"
           :disabled="candidatesLoading || candidates.number + 1 >= candidates.totalPages"
           @click="loadCandidates(candidates.number + 1)">다음</button>
+      </div>
+      <h3>환불 제외 내역</h3>
+      <p class="muted">환불이 완료되어 정산 예상 대상에서 빠진 주문입니다. 판매자 잔액 차감 내역은 아닙니다.</p>
+      <button class="button secondary" type="button" :disabled="refundExclusionsLoading"
+        @click="loadRefundExclusions(refundExclusions?.number ?? 0)">
+        {{ refundExclusions ? '내역 새로고침' : '내역 조회' }}</button>
+      <p v-if="refundExclusionsLoading" class="muted" aria-live="polite">환불 제외 내역을 불러오는 중입니다.</p>
+      <p v-if="refundExclusionsError" class="notice error" role="alert">{{ refundExclusionsError }}</p>
+      <p v-if="refundExclusions && refundExclusions.content.length === 0" class="empty-state">환불 제외 내역이 없습니다.</p>
+      <ul v-if="refundExclusions?.content.length" class="operator-order-list">
+        <li v-for="item in refundExclusions.content" :key="item.orderId">
+          <strong>주문 #{{ item.orderId }}</strong>
+          <span>환불 총액 {{ item.totalRefundAmount.toLocaleString() }}원</span>
+          <span class="muted">포인트 {{ item.refundPointAmount.toLocaleString() }}P ·
+            Toss {{ item.refundTossAmount.toLocaleString() }}원</span>
+          <span class="muted">{{ { CUSTOMER_REQUEST: '고객 요청', GROUP_BUY_FAILED: '공동구매 실패',
+            RETURN_APPROVED: '반품 승인' }[item.cancellationReason] }} ·
+            {{ new Date(item.cancellationCompletedAt).toLocaleString('ko-KR') }}</span>
+        </li>
+      </ul>
+      <div v-if="refundExclusions && refundExclusions.totalPages > 1" class="catalog-pagination">
+        <button class="button secondary" type="button"
+          :disabled="refundExclusionsLoading || refundExclusions.number === 0"
+          @click="loadRefundExclusions(refundExclusions.number - 1)">이전</button>
+        <span>{{ refundExclusions.number + 1 }} / {{ refundExclusions.totalPages }}</span>
+        <button class="button secondary" type="button"
+          :disabled="refundExclusionsLoading || refundExclusions.number + 1 >= refundExclusions.totalPages"
+          @click="loadRefundExclusions(refundExclusions.number + 1)">다음</button>
       </div>
     </section>
   </div>

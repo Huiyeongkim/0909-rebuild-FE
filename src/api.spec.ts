@@ -3,7 +3,7 @@ import { ApiRequestError, applyForOperator, approveOperatorApplication, approveO
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses, listMyOperatorApplications,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOrderRecoveries,
-  listSettlementCandidates,
+  listRefundExclusions, listSettlementCandidates,
   listOwnGroupBuys,
   listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification,
   rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
@@ -387,7 +387,8 @@ it('주문 생성의 멱등키와 Toss 서버 승인에 CSRF 토큰을 보낸다
 
 it('정산 대상 후보 페이지의 금액과 필수 필드를 검증한다', async () => {
   const candidate = { orderId: 10, groupBuyId: 7, deliveredAt: '2026-12-01T00:00:00Z',
-    grossOrderAmount: 10000, pointAmount: 3000, tossAmount: 7000 }
+    grossOrderAmount: 10000, pointAmount: 3000, tossAmount: 7000,
+    platformFeeRatePercent: 5, platformFeeAmount: 500, estimatedSellerAmount: 9500 }
   const page = { content: [candidate], totalElements: 1, totalPages: 1, number: 0 }
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
@@ -398,6 +399,22 @@ it('정산 대상 후보 페이지의 금액과 필수 필드를 검증한다', 
   expect(await listSettlementCandidates(7)).toEqual(page)
   expect(fetchMock.mock.calls[0][0]).toBe('/api/operator/group-buys/7/orders/settlement-candidates?page=0')
   await expect(listSettlementCandidates(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('환불 제외 내역의 사유와 수단별 금액을 검증한다', async () => {
+  const refund = { orderId: 11, groupBuyId: 7, cancellationReason: 'RETURN_APPROVED',
+    cancellationCompletedAt: '2026-12-25T00:00:00Z', refundPointAmount: 3000,
+    refundTossAmount: 7000, totalRefundAmount: 10000 }
+  const page = { content: [refund], totalElements: 1, totalPages: 1, number: 0 }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...page,
+      content: [{ ...refund, cancellationReason: 'INVALID' }] }), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await listRefundExclusions(7)).toEqual(page)
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/operator/group-buys/7/orders/refund-exclusions?page=0')
+  await expect(listRefundExclusions(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
 
 it('잘못된 주문 상태 응답을 거부한다', async () => {
