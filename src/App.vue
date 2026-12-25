@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { listOperatorNotifications, login, logout, requestMessage, signup } from './api'
+import { demoLogin, listOperatorNotifications, login, logout, requestMessage, signup } from './api'
+import type { DemoAccount } from './api'
 import { resolveSession } from './features/auth/session'
 import type { Session } from './features/auth/session'
 import type { OperatorApplication, Product } from './types'
@@ -30,6 +31,7 @@ const products = ref<Product[]>([])
 const memberApplication = ref<OperatorApplication | null>(null)
 const adminApplications = ref<OperatorApplication[]>([])
 const loginBusy = ref(false)
+const demoBusy = ref<DemoAccount | null>(null)
 const loginError = ref('')
 const signupBusy = ref(false)
 const signupError = ref('')
@@ -121,6 +123,20 @@ async function signIn(email: string, password: string) {
   }
 }
 
+async function signInDemo(account: DemoAccount) {
+  demoBusy.value = account
+  pageError.value = ''
+  try {
+    await demoLogin(account)
+    await loadSession('account')
+    if (tossRedirect.value) view.value = 'toss-result'
+  } catch (error) {
+    pageError.value = requestMessage(error)
+  } finally {
+    demoBusy.value = null
+  }
+}
+
 async function signOut() {
   pageError.value = ''
   try {
@@ -165,7 +181,16 @@ function showOrders() {
         <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="view = 'addresses'">배송지</button>
         <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="view = 'points'">포인트</button>
         <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="view = 'orders'">주문 내역</button>
-        <button v-if="sessionKind === 'guest'" class="button header-login" type="button" @click="showLogin">로그인</button>
+        <button v-if="sessionKind === 'guest'" class="button secondary header-demo" type="button"
+          :disabled="demoBusy !== null || loginBusy" @click="signInDemo('MEMBER')">
+          {{ demoBusy === 'MEMBER' ? '체험 로그인 중...' : '멤버 체험' }}
+        </button>
+        <button v-if="sessionKind === 'guest'" class="button secondary header-demo" type="button"
+          :disabled="demoBusy !== null || loginBusy" @click="signInDemo('OPERATOR')">
+          {{ demoBusy === 'OPERATOR' ? '체험 로그인 중...' : '운영자 체험' }}
+        </button>
+        <button v-if="sessionKind === 'guest'" class="button header-login" type="button"
+          :disabled="demoBusy !== null" @click="showLogin">로그인</button>
         <button v-else class="header-link" type="button" @click="signOut">로그아웃</button>
       </div>
     </header>

@@ -5,7 +5,7 @@ import { ApiRequestError, applyForOperator, approveOperatorApplication, approveO
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOrderRecoveries,
   listRefundExclusions, listSettlementCandidates,
   listOwnGroupBuys,
-  listPointTransactions, listProducts, login, openGroupBuy, readOperatorNotification,
+  listPointTransactions, listProducts, login, demoLogin, openGroupBuy, readOperatorNotification,
   rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
   signup, updateAddress, uploadProductImage } from './api'
 
@@ -46,6 +46,22 @@ it('로그인 전에 CSRF 토큰을 받고 세션 쿠키를 포함한다', async
   expect(JSON.parse(options.body as string)).toEqual({
     email: 'operator@example.com', password: 'password123',
   })
+})
+
+it('체험 로그인도 계정 선택값과 CSRF 토큰을 보낸다', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'csrf-value' }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await demoLogin('MEMBER')
+
+  expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/auth/csrf', { credentials: 'include' })
+  const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit]
+  expect(url).toBe('/api/auth/demo-login')
+  expect(options.credentials).toBe('include')
+  expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('csrf-value')
+  expect(JSON.parse(options.body as string)).toEqual({ account: 'MEMBER' })
 })
 
 it('회원가입에 CSRF 토큰과 세션 쿠키를 보내고 지급 포인트를 확인한다', async () => {

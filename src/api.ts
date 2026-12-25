@@ -292,6 +292,12 @@ export async function login(email: string, password: string): Promise<void> {
   await send('/auth/login', { method: 'POST', ...jsonBody({ email, password }) }, true)
 }
 
+export type DemoAccount = 'OPERATOR' | 'MEMBER'
+
+export async function demoLogin(account: DemoAccount): Promise<void> {
+  await send('/auth/demo-login', { method: 'POST', ...jsonBody({ account }) }, true)
+}
+
 export async function signup(email: string, password: string): Promise<SignupResponse> {
   return parseSignup(await send('/auth/signup',
     { method: 'POST', ...jsonBody({ email, password }) }, true))
