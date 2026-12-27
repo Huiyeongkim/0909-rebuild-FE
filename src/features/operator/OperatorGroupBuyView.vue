@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ApiRequestError, approveOrderReturn, createGroupBuy, deleteGroupBuy, listOwnGroupBuys, scheduleGroupBuy,
   rejectOrderReturn, requestMessage, listOperatorOrders, listRefundExclusions,
   listSettlementCandidates, updateGroupBuy } from '../../api'
+import { isoFromKoreaHour, koreaHourSlot } from './groupBuyScheduleTime'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
   RefundExclusionPage, ShipmentStatus } from '../../types'
 
@@ -49,14 +50,16 @@ const title = ref('')
 const unitPrice = ref<number | null>(null)
 const targetQuantity = ref<number | null>(null)
 const maxQuantity = ref<number | null>(null)
-const startsAt = ref('')
-const endsAt = ref('')
-
-function localDateTime(value: string): string {
-  const date = new Date(value)
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-  return local.toISOString().slice(0, 16)
-}
+const startDate = ref('')
+const startHour = ref('')
+const endDate = ref('')
+const endHour = ref('')
+const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, '0'))
+const schedulePreview = computed(() => startDate.value && startHour.value && endDate.value && endHour.value
+  ? `${startDate.value} ${startHour.value}:00 공개 → ${endDate.value} ${endHour.value}:00 마감`
+  : '')
+const selectedTimesOnHour = computed(() => !!selected.value
+  && !!koreaHourSlot(selected.value.startsAt).hour && !!koreaHourSlot(selected.value.endsAt).hour)
 
 function statusText(status: GroupBuy['status']): string {
   return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
@@ -79,8 +82,12 @@ function fillForm(item: GroupBuy) {
   unitPrice.value = item.unitPrice
   targetQuantity.value = item.targetQuantity
   maxQuantity.value = item.maxQuantity
-  startsAt.value = localDateTime(item.startsAt)
-  endsAt.value = localDateTime(item.endsAt)
+  const start = koreaHourSlot(item.startsAt)
+  const end = koreaHourSlot(item.endsAt)
+  startDate.value = start.date
+  startHour.value = start.hour
+  endDate.value = end.date
+  endHour.value = end.hour
 }
 
 function choose(item: GroupBuy, initialOrderId: number | null = null) {
@@ -114,8 +121,10 @@ function newDraft() {
   unitPrice.value = null
   targetQuantity.value = null
   maxQuantity.value = null
-  startsAt.value = ''
-  endsAt.value = ''
+  startDate.value = ''
+  startHour.value = ''
+  endDate.value = ''
+  endHour.value = ''
   error.value = ''
   success.value = ''
   orders.value = null
@@ -277,19 +286,20 @@ function input(): GroupBuyInput | null {
   const price = unitPrice.value
   const target = targetQuantity.value
   const max = maxQuantity.value
-  const start = new Date(startsAt.value).getTime()
-  const end = new Date(endsAt.value).getTime()
+  const start = isoFromKoreaHour(startDate.value, startHour.value)
+  const end = isoFromKoreaHour(endDate.value, endHour.value)
   if (!productId.value || !title.value.trim() || title.value.trim().length > 120
     || !Number.isSafeInteger(price) || price === null || price < 1
     || !Number.isSafeInteger(target) || target === null || target < 1
     || !Number.isSafeInteger(max) || max === null || max < target
-    || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
-    error.value = '상품·제목·가격·수량·모집 기간을 확인해 주세요.'
+    || !start || !end || new Date(start).getTime() <= Date.now()
+    || new Date(end).getTime() <= new Date(start).getTime()) {
+    error.value = '상품·제목·가격·수량·모집 기간을 확인해 주세요. 시작은 미래의 정각이어야 합니다.'
     return null
   }
   return { productId: productId.value, title: title.value.trim(), unitPrice: price,
     targetQuantity: target, maxQuantity: max,
-    startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString() }
+    startsAt: start, endsAt: end }
 }
 
 async function save() {
@@ -401,7 +411,7 @@ onMounted(() => { void load() })
       <div class="page-heading">
         <div>
           <h1>{{ selected ? '공동구매 수정' : '새 초안 만들기' }}</h1>
-          <p class="muted">시작과 마감 시각을 정하세요. 예약하면 해당 시각에 자동으로 모집합니다.</p>
+          <p class="muted">모집 날짜와 매시 정각의 시작·마감 시각을 선택하세요.</p>
         </div>
       </div>
       <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
@@ -418,10 +428,39 @@ onMounted(() => { void load() })
           <input id="buy-target" v-model.number="targetQuantity" type="number" min="1" step="1" required /></div>
         <div class="group-buy-form-field wide"><label for="buy-max">최대 수량</label>
           <input id="buy-max" v-model.number="maxQuantity" type="number" min="1" step="1" required /></div>
-        <div class="group-buy-form-field"><label for="buy-start">모집 시작</label>
-          <input id="buy-start" v-model="startsAt" type="datetime-local" required /></div>
-        <div class="group-buy-form-field"><label for="buy-end">모집 마감</label>
-          <input id="buy-end" v-model="endsAt" type="datetime-local" required /></div>
+        <div class="group-buy-time-section">
+          <div class="group-buy-time-heading"><h2>모집 기간</h2><span>한국 시간 (KST) · 매시 정각</span></div>
+          <div class="group-buy-time-grid">
+            <div class="group-buy-form-field">
+              <span class="group-buy-time-label">모집 시작</span>
+              <div class="group-buy-time-inputs">
+                <label class="sr-only" for="buy-start-date">모집 시작 날짜</label>
+                <input id="buy-start-date" v-model="startDate" type="date" required />
+                <label class="sr-only" for="buy-start-hour">모집 시작 시각</label>
+                <select id="buy-start-hour" v-model="startHour" required>
+                  <option disabled value="">시각 선택</option>
+                  <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ hour }}:00</option>
+                </select>
+              </div>
+            </div>
+            <div class="group-buy-form-field">
+              <span class="group-buy-time-label">모집 마감</span>
+              <div class="group-buy-time-inputs">
+                <label class="sr-only" for="buy-end-date">모집 마감 날짜</label>
+                <input id="buy-end-date" v-model="endDate" type="date" required />
+                <label class="sr-only" for="buy-end-hour">모집 마감 시각</label>
+                <select id="buy-end-hour" v-model="endHour" required>
+                  <option disabled value="">시각 선택</option>
+                  <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ hour }}:00</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <p v-if="selected && (!startHour || !endHour)" class="group-buy-time-hint">
+            기존 시각이 정각이 아닙니다. 시작·마감 시각을 다시 선택해 주세요.</p>
+          <p v-else class="group-buy-time-hint">시작은 미래의 정각, 마감은 시작보다 늦은 정각으로 선택해 주세요.</p>
+          <p v-if="schedulePreview" class="group-buy-time-preview">예약 시 자동 진행 · {{ schedulePreview }}</p>
+        </div>
         <button class="button group-buy-form-submit" type="submit" :disabled="busy || products.length === 0">
           {{ busy ? '저장 중...' : selected ? '변경 저장' : '초안 생성' }}</button>
       </form>
@@ -452,12 +491,18 @@ onMounted(() => { void load() })
         <button v-if="selected.status === 'DRAFT' || new Date(selected.startsAt).getTime() > Date.now()"
           class="button secondary" type="button" :disabled="busy" @click="editDraft">공동구매 수정</button>
         <button v-if="selected.status === 'DRAFT'" class="button" type="button"
-          :disabled="busy || !selected.thumbnailUrl || Date.now() >= new Date(selected.endsAt).getTime()"
+          :disabled="busy || !selected.thumbnailUrl || !selectedTimesOnHour
+            || Date.now() >= new Date(selected.startsAt).getTime()
+            || Date.now() >= new Date(selected.endsAt).getTime()"
           @click="schedule">자동 공개 예약</button>
         <button class="button secondary" type="button" :disabled="busy" @click="remove">공동구매 삭제</button>
       </div>
       <p v-if="selected.status === 'DRAFT' && !selected.thumbnailUrl" class="muted">
         예약하려면 상품에 대표 이미지를 등록해 주세요.</p>
+      <p v-if="selected.status === 'DRAFT' && !selectedTimesOnHour" class="muted">
+        예약하려면 시작·마감 시각을 매시 정각으로 수정해 주세요.</p>
+      <p v-if="selected.status === 'DRAFT' && Date.now() >= new Date(selected.startsAt).getTime()"
+        class="muted">모집 시작 시각이 지났습니다. 미래의 정각으로 수정한 뒤 예약해 주세요.</p>
       <p v-if="selected.status === 'DRAFT' && Date.now() >= new Date(selected.endsAt).getTime()"
         class="muted">모집 마감 시각이 지났습니다. 기간을 수정한 뒤 예약해 주세요.</p>
       <p v-if="selected.status === 'SCHEDULED'" class="muted">
