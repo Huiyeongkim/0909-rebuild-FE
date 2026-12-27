@@ -20,6 +20,8 @@ const hasUnfinishedBuy = computed(() => relatedBuys.value.some((buy) =>
   ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSING'].includes(buy.status)))
 const canDelete = computed(() => !!selected.value && buysLoaded.value && !hasUnfinishedBuy.value)
 const canEdit = computed(() => !!selected.value && buysLoaded.value && !hasPublishedBuy.value)
+const canRegisterLegacyPrice = computed(() => !!selected.value && buysLoaded.value
+  && hasPublishedBuy.value && selected.value.regularPrice === null)
 const busy = ref(false)
 const detailsLoading = ref(false)
 const buysLoading = ref(true)
@@ -30,9 +32,11 @@ const success = ref('')
 const newName = ref('')
 const newDescription = ref('')
 const newCategory = ref('')
+const newRegularPrice = ref<number | null>(null)
 const editName = ref(selected.value?.name ?? '')
 const editDescription = ref(selected.value?.description ?? '')
 const editCategory = ref(selected.value?.category ?? '')
+const editRegularPrice = ref<number | null>(selected.value?.regularPrice ?? null)
 const imageKind = ref<ProductImage['kind']>('THUMBNAIL')
 const imageFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -42,6 +46,7 @@ function setSelected(product: Product) {
   editName.value = product.name
   editDescription.value = product.description
   editCategory.value = product.category
+  editRegularPrice.value = product.regularPrice
   error.value = ''
   success.value = ''
   screen.value = 'detail'
@@ -117,14 +122,16 @@ function showCreate() {
   window.scrollTo(0, 0)
 }
 
-function validInput(name: string, description: string, category: string): ProductInput | null {
-  const input = { name: name.trim(), description: description.trim(), category: category.trim() }
+function validInput(name: string, description: string, category: string,
+  regularPrice: number | null): ProductInput | null {
+  const input = { name: name.trim(), description: description.trim(), category: category.trim(), regularPrice }
   if (!input.name || !input.description || !input.category
-    || input.name.length > 120 || input.description.length > 2000 || input.category.length > 60) {
-    error.value = '이름·설명·카테고리를 입력하고 글자 수를 확인해 주세요.'
+    || input.name.length > 120 || input.description.length > 2000 || input.category.length > 60
+    || !Number.isSafeInteger(input.regularPrice) || input.regularPrice === null || input.regularPrice < 1) {
+    error.value = '이름·설명·카테고리와 1원 이상의 정가를 확인해 주세요.'
     return null
   }
-  return input
+  return { ...input, regularPrice: input.regularPrice }
 }
 
 async function perform(action: () => Promise<void>, message: string) {
@@ -146,7 +153,7 @@ async function perform(action: () => Promise<void>, message: string) {
 }
 
 async function create() {
-  const input = validInput(newName.value, newDescription.value, newCategory.value)
+  const input = validInput(newName.value, newDescription.value, newCategory.value, newRegularPrice.value)
   if (!input) return
   await perform(async () => {
     const product = await createProduct(input)
@@ -154,19 +161,21 @@ async function create() {
     newName.value = ''
     newDescription.value = ''
     newCategory.value = ''
+    newRegularPrice.value = null
   }, '상품을 등록했습니다.')
 }
 
 async function save() {
-  if (!selected.value || !canEdit.value) return
-  const input = validInput(editName.value, editDescription.value, editCategory.value)
+  if (!selected.value || (!canEdit.value && !canRegisterLegacyPrice.value)) return
+  const input = validInput(editName.value, editDescription.value, editCategory.value, editRegularPrice.value)
   if (!input) return
   const id = selected.value.id
+  const priceOnly = canRegisterLegacyPrice.value
   await perform(async () => {
-    await updateProduct(id, input)
+    await updateProduct(id, priceOnly ? { regularPrice: input.regularPrice } : input)
     await refresh(id)
     screen.value = 'detail'
-  }, '상품 정보를 수정했습니다.')
+  }, priceOnly ? '정가를 등록했습니다.' : '상품 정보를 수정했습니다.')
 }
 
 async function removeProduct() {
@@ -260,6 +269,8 @@ async function removeImage(url: string) {
         <input id="new-name" v-model="newName" maxlength="120" required placeholder="상품 이름" />
         <label for="new-category">카테고리</label>
         <input id="new-category" v-model="newCategory" maxlength="60" required placeholder="예: 생활" />
+        <label for="new-regular-price">정가(원)</label>
+        <input id="new-regular-price" v-model.number="newRegularPrice" type="number" min="1" step="1" required />
         <label for="new-description">설명</label>
         <textarea id="new-description" v-model="newDescription" maxlength="2000" rows="4"
           required placeholder="상품을 소개해 주세요."></textarea>
@@ -271,16 +282,24 @@ async function removeImage(url: string) {
       <button class="catalog-back" type="button" @click="screen === 'edit' ? screen = 'detail' : showList()">
         {{ screen === 'edit' ? '← 상품 상세' : '← 상품 관리' }}</button>
       <template v-if="screen === 'edit'">
-        <div class="page-heading"><div><h1>상품 수정</h1>
-          <p class="muted">공동구매 공개 전까지 상품 정보를 변경할 수 있습니다.</p></div></div>
+        <div class="page-heading"><div><h1>{{ canRegisterLegacyPrice ? '정가 등록' : '상품 수정' }}</h1>
+          <p class="muted">{{ canRegisterLegacyPrice
+            ? '기존 공개 상품의 빠진 정가를 한 번 등록할 수 있습니다.'
+            : '공동구매 공개 전까지 상품 정보를 변경할 수 있습니다.' }}</p></div></div>
         <form class="form-stack product-edit-form" @submit.prevent="save">
-          <label for="edit-name">이름</label>
-          <input id="edit-name" v-model="editName" maxlength="120" required />
-          <label for="edit-category">카테고리</label>
-          <input id="edit-category" v-model="editCategory" maxlength="60" required />
-          <label for="edit-description">설명</label>
-          <textarea id="edit-description" v-model="editDescription" maxlength="2000" rows="4" required></textarea>
-          <button class="button" type="submit" :disabled="busy || !canEdit">변경 저장</button>
+          <template v-if="canEdit">
+            <label for="edit-name">이름</label>
+            <input id="edit-name" v-model="editName" maxlength="120" required />
+            <label for="edit-category">카테고리</label>
+            <input id="edit-category" v-model="editCategory" maxlength="60" required />
+            <label for="edit-description">설명</label>
+            <textarea id="edit-description" v-model="editDescription" maxlength="2000" rows="4" required></textarea>
+          </template>
+          <label for="edit-regular-price">정가(원)</label>
+          <input id="edit-regular-price" v-model.number="editRegularPrice" type="number"
+            min="1" step="1" required />
+          <button class="button" type="submit" :disabled="busy || (!canEdit && !canRegisterLegacyPrice)">
+            {{ canRegisterLegacyPrice ? '정가 등록' : '변경 저장' }}</button>
         </form>
       </template>
 
@@ -291,6 +310,8 @@ async function removeImage(url: string) {
           <div class="product-actions">
             <button v-if="canEdit" class="button secondary" type="button" :disabled="busy"
               @click="screen = 'edit'">상품 수정</button>
+            <button v-else-if="canRegisterLegacyPrice" class="button secondary" type="button" :disabled="busy"
+              @click="screen = 'edit'">정가 등록</button>
             <button v-if="canDelete" class="button secondary" type="button" :disabled="busy"
               @click="removeProduct">{{ relatedBuys.length ? '상품 보관' : '상품 삭제' }}</button>
           </div>
@@ -315,6 +336,8 @@ async function removeImage(url: string) {
         </section>
         <section class="product-detail-section">
           <div class="product-section-heading"><h2>상품 정보</h2></div>
+          <p class="product-description">정가: {{ selected.regularPrice === null
+            ? '미등록' : `${selected.regularPrice.toLocaleString()}원` }}</p>
           <p class="product-description">{{ selected.description }}</p>
         </section>
         <section class="product-detail-section">

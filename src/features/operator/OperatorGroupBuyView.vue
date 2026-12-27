@@ -4,6 +4,7 @@ import { ApiRequestError, approveOrderReturn, createGroupBuy, deleteGroupBuy, li
   rejectOrderReturn, requestMessage, listOperatorOrders, listRefundExclusions,
   listSettlementCandidates, updateGroupBuy } from '../../api'
 import { isoFromKoreaHour, koreaHourSlot } from './groupBuyScheduleTime'
+import { discountLabel } from './groupBuyDiscount'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
   RefundExclusionPage, ShipmentStatus } from '../../types'
 
@@ -46,8 +47,10 @@ const orderIdFilter = ref('')
 const orderStatusFilter = ref<OrderStatus | ''>('')
 
 const productId = ref(props.products[0]?.id ?? 0)
+const selectedProduct = computed(() => props.products.find((product) => product.id === productId.value) ?? null)
 const title = ref('')
 const unitPrice = ref<number | null>(null)
+const discountPreview = computed(() => discountLabel(selectedProduct.value?.regularPrice ?? null, unitPrice.value))
 const targetQuantity = ref<number | null>(null)
 const maxQuantity = ref<number | null>(null)
 const startDate = ref('')
@@ -288,6 +291,10 @@ function input(): GroupBuyInput | null {
   const max = maxQuantity.value
   const start = isoFromKoreaHour(startDate.value, startHour.value)
   const end = isoFromKoreaHour(endDate.value, endHour.value)
+  if (!selectedProduct.value || selectedProduct.value.regularPrice === null) {
+    error.value = '선택한 상품의 정가를 상품 관리에서 먼저 등록해 주세요.'
+    return null
+  }
   if (!productId.value || !title.value.trim() || title.value.trim().length > 120
     || !Number.isSafeInteger(price) || price === null || price < 1
     || !Number.isSafeInteger(target) || target === null || target < 1
@@ -314,7 +321,7 @@ async function save() {
     await load()
     const latest = buys.value.find((item) => item.id === result.id)
     if (latest) choose(latest)
-    success.value = '초안을 저장했습니다.'
+    success.value = '공동구매를 저장했습니다.'
   } catch (cause) {
     handleError(cause)
   } finally {
@@ -371,7 +378,7 @@ onMounted(() => { void load() })
           <h1>내 공동구매</h1>
           <p class="muted">모집 상태와 주문 현황을 한눈에 확인하세요.</p>
         </div>
-        <button class="button" type="button" @click="newDraft">+ 새 초안 만들기</button>
+        <button class="button" type="button" @click="newDraft">+ 새 공동구매 만들기</button>
       </div>
       <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
       <div class="group-buy-list-title"><h2>등록한 공동구매</h2><span>{{ buys.length }}건</span></div>
@@ -410,7 +417,7 @@ onMounted(() => { void load() })
         {{ selected ? '← 공동구매 상세' : '← 내 공동구매' }}</button>
       <div class="page-heading">
         <div>
-          <h1>{{ selected ? '공동구매 수정' : '새 초안 만들기' }}</h1>
+          <h1>{{ selected ? '공동구매 수정' : '새 공동구매 만들기' }}</h1>
           <p class="muted">모집 날짜와 매시 정각의 시작·마감 시각을 선택하세요.</p>
         </div>
       </div>
@@ -422,8 +429,14 @@ onMounted(() => { void load() })
           </select></div>
         <div class="group-buy-form-field wide"><label for="buy-title">제목</label>
           <input id="buy-title" v-model="title" maxlength="120" required /></div>
-        <div class="group-buy-form-field"><label for="buy-price">개당 가격(원)</label>
+        <div class="group-buy-form-field"><label for="buy-regular-price">상품 정가</label>
+          <output id="buy-regular-price" class="group-buy-regular-price">{{ selectedProduct?.regularPrice === null || !selectedProduct
+            ? '정가 미등록' : `${selectedProduct.regularPrice.toLocaleString()}원` }}</output></div>
+        <div class="group-buy-form-field"><label for="buy-price">공동구매 가격(원)</label>
           <input id="buy-price" v-model.number="unitPrice" type="number" min="1" step="1" required /></div>
+        <p v-if="selectedProduct && selectedProduct.regularPrice === null" class="group-buy-price-hint">
+          상품 관리에서 이 상품의 정가를 등록한 뒤 공동구매를 만들어 주세요.</p>
+        <p v-else-if="discountPreview" class="group-buy-price-hint" aria-live="polite">{{ discountPreview }}</p>
         <div class="group-buy-form-field"><label for="buy-target">목표 수량</label>
           <input id="buy-target" v-model.number="targetQuantity" type="number" min="1" step="1" required /></div>
         <div class="group-buy-form-field wide"><label for="buy-max">최대 수량</label>
@@ -461,8 +474,9 @@ onMounted(() => { void load() })
           <p v-else class="group-buy-time-hint">시작은 미래의 정각, 마감은 시작보다 늦은 정각으로 선택해 주세요.</p>
           <p v-if="schedulePreview" class="group-buy-time-preview">예약 시 자동 진행 · {{ schedulePreview }}</p>
         </div>
-        <button class="button group-buy-form-submit" type="submit" :disabled="busy || products.length === 0">
-          {{ busy ? '저장 중...' : selected ? '변경 저장' : '초안 생성' }}</button>
+        <button class="button group-buy-form-submit" type="submit"
+          :disabled="busy || !selectedProduct || selectedProduct.regularPrice === null">
+          {{ busy ? '저장 중...' : selected ? '변경 저장' : '공동구매 만들기' }}</button>
       </form>
     </section>
 

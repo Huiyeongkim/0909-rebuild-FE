@@ -3,6 +3,7 @@ export interface Product {
   name: string
   description: string
   category: string
+  regularPrice: number | null
   thumbnailUrl: string | null
   detailImageUrls: string[]
   createdAt: string
@@ -13,6 +14,7 @@ export interface ProductInput {
   name: string
   description: string
   category: string
+  regularPrice: number
 }
 
 export interface ProductImage {
