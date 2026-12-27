@@ -28,6 +28,8 @@ function invalidResponse(): never {
 function parseProduct(value: unknown): Product {
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.name !== 'string'
     || typeof value.description !== 'string' || typeof value.category !== 'string'
+    || !(value.regularPrice === null || (typeof value.regularPrice === 'number'
+      && Number.isSafeInteger(value.regularPrice) && value.regularPrice > 0))
     || !(value.thumbnailUrl === null || typeof value.thumbnailUrl === 'string')
     || !Array.isArray(value.detailImageUrls)
     || !value.detailImageUrls.every((url) => typeof url === 'string')
@@ -378,7 +380,7 @@ export async function createProduct(input: ProductInput): Promise<Product> {
   return parseProduct(await send('/operator/products', { method: 'POST', ...jsonBody(input) }, true))
 }
 
-export async function updateProduct(id: number, input: ProductInput): Promise<Product> {
+export async function updateProduct(id: number, input: Partial<ProductInput>): Promise<Product> {
   return parseProduct(await send(`/operator/products/${id}`,
     { method: 'PATCH', ...jsonBody(input) }, true))
 }

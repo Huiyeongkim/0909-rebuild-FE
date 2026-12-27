@@ -102,25 +102,27 @@ it('회원가입 중복 이메일과 잘못된 응답을 구분한다', async ()
 
 it('상품 응답을 확인하고 서버 오류를 전달한다', async () => {
   const product = {
-    id: 1, name: '컵', description: '설명', category: '생활',
+    id: 1, name: '컵', description: '설명', category: '생활', regularPrice: 15000,
     thumbnailUrl: null, detailImageUrls: [], createdAt: '2026-12-24T00:00:00Z',
     updatedAt: '2026-12-24T00:00:00Z',
   }
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify([product]), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify([{ ...product, id: 'wrong' }]), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify([{ ...product, regularPrice: -1 }]), { status: 200 }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'FORBIDDEN', message: '접근할 수 없습니다.' }),
       { status: 403 }))
   vi.stubGlobal('fetch', fetchMock)
 
   expect(await listProducts()).toEqual([product])
   await expect(listProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  await expect(listProducts()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   await expect(listProducts()).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' })
 })
 
 it('선택한 상품의 단건 상세를 조회한다', async () => {
   const product = {
-    id: 2, name: '컵', description: '설명', category: '생활',
+    id: 2, name: '컵', description: '설명', category: '생활', regularPrice: null,
     thumbnailUrl: null, detailImageUrls: [], createdAt: '2026-12-24T00:00:00Z',
     updatedAt: '2026-12-24T00:00:00Z',
   }
@@ -230,7 +232,7 @@ it('배송지 응답 필드를 검증한다', async () => {
 
 it('상품과 이미지 변경 요청에 각각 CSRF 토큰을 보낸다', async () => {
   const product = {
-    id: 2, name: '컵', description: '설명', category: '생활',
+    id: 2, name: '컵', description: '설명', category: '생활', regularPrice: 15000,
     thumbnailUrl: null, detailImageUrls: [], createdAt: '2026-12-24T00:00:00Z',
     updatedAt: '2026-12-24T00:00:00Z',
   }
@@ -243,12 +245,13 @@ it('상품과 이미지 변경 요청에 각각 CSRF 토큰을 보낸다', async
     .mockResolvedValueOnce(new Response(JSON.stringify(image), { status: 201 }))
   vi.stubGlobal('fetch', fetchMock)
 
-  await createProduct({ name: '컵', description: '설명', category: '생활' })
+  await createProduct({ name: '컵', description: '설명', category: '생활', regularPrice: 15000 })
   await uploadProductImage(2, 'THUMBNAIL', new File(['data'], 'cup.png', { type: 'image/png' }))
 
   const [, createOptions] = fetchMock.mock.calls[1] as [string, RequestInit]
   const [, uploadOptions] = fetchMock.mock.calls[3] as [string, RequestInit]
   expect(new Headers(createOptions.headers).get('X-CSRF-TOKEN')).toBe('first')
+  expect(JSON.parse(createOptions.body as string).regularPrice).toBe(15000)
   expect(new Headers(uploadOptions.headers).get('X-CSRF-TOKEN')).toBe('second')
   expect(uploadOptions.body).toBeInstanceOf(FormData)
   expect((uploadOptions.body as FormData).get('kind')).toBe('THUMBNAIL')
