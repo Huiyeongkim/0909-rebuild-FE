@@ -108,7 +108,7 @@ onMounted(() => { void load() })
   <div class="dashboard">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">내 계정</p>
+        <p class="eyebrow">마이페이지</p>
         <h1>내 주문</h1>
         <p class="muted">주문과 결제 상태를 확인하세요.</p>
       </div>

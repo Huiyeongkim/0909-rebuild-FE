@@ -35,7 +35,7 @@ onMounted(() => { void load() })
   <div class="member-panel">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">내 계정</p>
+        <p class="eyebrow">마이페이지</p>
         <h1>내 포인트</h1>
         <p class="muted">포인트 잔액과 거래 내역을 확인하세요.</p>
       </div>

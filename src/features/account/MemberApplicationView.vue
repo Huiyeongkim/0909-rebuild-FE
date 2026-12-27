@@ -5,7 +5,10 @@ import { ApiRequestError, applyForOperator, getMyOperatorApplication, listMyOper
 import type { OperatorApplication } from '../../types'
 
 const props = defineProps<{ initialApplication: OperatorApplication | null }>()
-const emit = defineEmits<{ logout: []; 'session-expired': [] }>()
+const emit = defineEmits<{
+  back: []; logout: []; 'session-expired': [];
+  'application-updated': [application: OperatorApplication | null]
+}>()
 
 const application = ref(props.initialApplication)
 const history = ref<OperatorApplication[]>(props.initialApplication ? [props.initialApplication] : [])
@@ -39,10 +42,12 @@ async function refresh() {
   error.value = ''
   try {
     application.value = await getMyOperatorApplication()
+    emit('application-updated', application.value)
     await loadHistory()
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 404) {
       application.value = null
+      emit('application-updated', null)
       history.value = []
     } else if (cause instanceof ApiRequestError && cause.status === 401) {
       emit('session-expired')
@@ -62,6 +67,7 @@ async function apply() {
     const reapplying = application.value?.status === 'REJECTED'
     const submitted = await applyForOperator()
     application.value = submitted
+    emit('application-updated', submitted)
     history.value = [submitted, ...history.value.filter((item) => item.id !== submitted.id)]
     success.value = reapplying ? '운영자 재신청이 접수되었습니다.' : '운영자 신청이 접수되었습니다.'
   } catch (cause) {
@@ -78,9 +84,10 @@ async function apply() {
 
 <template>
   <section class="member-panel panel">
+    <button class="catalog-back" type="button" @click="emit('back')">← 마이페이지</button>
     <div class="page-heading">
       <div>
-        <p class="eyebrow">내 계정</p>
+        <p class="eyebrow">마이페이지</p>
         <h1>운영자 신청</h1>
         <p class="muted">관리자가 승인하면 상품을 등록하고 관리할 수 있습니다.</p>
       </div>
