@@ -4,7 +4,7 @@ import { ApiRequestError, createAddress, deleteAddress, listAddresses, requestMe
   updateAddress } from '../../api'
 import type { Address, AddressInput } from '../../types'
 
-const emit = defineEmits<{ back: []; 'session-expired': [] }>()
+const emit = defineEmits<{ 'session-expired': [] }>()
 
 const addresses = ref<Address[]>([])
 const loading = ref(true)
@@ -124,7 +124,6 @@ onMounted(() => { void refresh() })
         <h1>배송지 관리</h1>
         <p class="muted">주문에 사용할 배송지를 미리 등록해 주세요.</p>
       </div>
-      <button class="button secondary" type="button" @click="emit('back')">이전 화면</button>
     </div>
 
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>

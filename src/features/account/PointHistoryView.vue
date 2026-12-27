@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { ApiRequestError, getPointBalance, listPointTransactions, requestMessage } from '../../api'
 import type { PointBalance, PointTransactionPage } from '../../types'
 
-const emit = defineEmits<{ back: []; 'session-expired': [] }>()
+const emit = defineEmits<{ 'session-expired': [] }>()
 const balance = ref<PointBalance | null>(null)
 const history = ref<PointTransactionPage | null>(null)
 const loading = ref(true)
@@ -39,7 +39,6 @@ onMounted(() => { void load() })
         <h1>내 포인트</h1>
         <p class="muted">포인트 잔액과 거래 내역을 확인하세요.</p>
       </div>
-      <button class="button secondary" type="button" @click="emit('back')">돌아가기</button>
     </div>
     <p v-if="loading" class="muted" aria-live="polite">포인트를 불러오는 중입니다.</p>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>

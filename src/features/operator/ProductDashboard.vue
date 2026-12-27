@@ -5,7 +5,7 @@ import { ApiRequestError, createProduct, deleteProductImage, getProduct, listPro
 import type { Product, ProductImage, ProductInput } from '../../types'
 
 const props = defineProps<{ initialProducts: Product[] }>()
-const emit = defineEmits<{ back: []; logout: []; 'session-expired': []; 'products-updated': [products: Product[]] }>()
+const emit = defineEmits<{ logout: []; 'session-expired': []; 'products-updated': [products: Product[]] }>()
 
 const products = ref<Product[]>(props.initialProducts)
 const selectedId = ref<number | null>(props.initialProducts[0]?.id ?? null)
@@ -150,7 +150,6 @@ async function removeImage(url: string) {
 
 <template>
   <div class="dashboard">
-    <button class="catalog-back" type="button" @click="emit('back')">← 판매 관리</button>
     <div class="page-heading">
       <div>
         <p class="eyebrow">운영자 공간</p>

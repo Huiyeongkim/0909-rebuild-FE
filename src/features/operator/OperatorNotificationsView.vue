@@ -4,7 +4,6 @@ import { ApiRequestError, listOperatorNotifications, readOperatorNotification, r
 import type { NotificationPage, OperatorNotification } from '../../types'
 
 const emit = defineEmits<{
-  back: []
   'session-expired': []
   'unread-changed': [count: number]
   'open-orders': [groupBuyId: number, orderId: number | null]
@@ -68,7 +67,6 @@ onMounted(() => { void load() })
         <h1>운영 알림</h1>
         <p class="muted">결제 완료와 현재 목표 수량 도달 내역을 확인하세요.</p>
       </div>
-      <button class="button secondary" type="button" @click="emit('back')">판매 관리로</button>
     </div>
     <p v-if="loading" class="muted" aria-live="polite">알림을 불러오는 중입니다.</p>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>

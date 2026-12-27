@@ -6,7 +6,7 @@ import type { OperatorApplication } from '../../types'
 
 const props = defineProps<{ initialApplication: OperatorApplication | null }>()
 const emit = defineEmits<{
-  back: []; logout: []; 'session-expired': [];
+  logout: []; 'session-expired': [];
   'application-updated': [application: OperatorApplication | null]
 }>()
 
@@ -83,8 +83,7 @@ async function apply() {
 </script>
 
 <template>
-  <section class="member-panel panel">
-    <button class="catalog-back" type="button" @click="emit('back')">← 마이페이지</button>
+  <section class="member-panel">
     <div class="page-heading">
       <div>
         <p class="eyebrow">마이페이지</p>
