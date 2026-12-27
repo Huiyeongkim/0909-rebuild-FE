@@ -120,7 +120,7 @@ onMounted(() => { void refresh() })
   <div class="dashboard">
     <div class="page-heading">
       <div>
-        <p class="eyebrow">내 계정</p>
+        <p class="eyebrow">마이페이지</p>
         <h1>배송지 관리</h1>
         <p class="muted">주문에 사용할 배송지를 미리 등록해 주세요.</p>
       </div>

@@ -6,7 +6,10 @@ import type { OperatorApplication } from '../../types'
 import AdminOrderRecoveryView from './AdminOrderRecoveryView.vue'
 
 const props = defineProps<{ initialApplications: OperatorApplication[] }>()
-const emit = defineEmits<{ logout: []; 'session-expired': [] }>()
+const emit = defineEmits<{
+  back: []; logout: []; 'session-expired': [];
+  'applications-updated': [applications: OperatorApplication[]]
+}>()
 
 const applications = ref(props.initialApplications)
 const pendingCount = computed(() => applications.value.filter((item) => item.status === 'PENDING').length)
@@ -23,6 +26,7 @@ async function refresh() {
   error.value = ''
   try {
     applications.value = await listOperatorApplications()
+    emit('applications-updated', applications.value)
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) {
       emit('session-expired')
@@ -43,6 +47,7 @@ async function approve(id: number) {
   try {
     const approved = await approveOperatorApplication(id)
     applications.value = applications.value.map((item) => item.id === id ? approved : item)
+    emit('applications-updated', applications.value)
     if (rejectingId.value === id) cancelReject()
     success.value = '운영자 신청을 승인했습니다. 회원은 다시 로그인해야 합니다.'
   } catch (cause) {
@@ -81,6 +86,7 @@ async function reject(id: number) {
   try {
     const rejected = await rejectOperatorApplication(id, reason)
     applications.value = applications.value.map((item) => item.id === id ? rejected : item)
+    emit('applications-updated', applications.value)
     cancelReject()
     success.value = '운영자 신청을 반려했습니다.'
   } catch (cause) {
@@ -104,6 +110,7 @@ function statusLabel(status: OperatorApplication['status']) {
 
 <template>
   <div class="dashboard">
+    <button class="catalog-back" type="button" @click="emit('back')">← 마이페이지</button>
     <div class="page-heading">
       <div>
         <p class="eyebrow">관리자 공간</p>

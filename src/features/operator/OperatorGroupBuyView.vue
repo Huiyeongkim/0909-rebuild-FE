@@ -294,7 +294,7 @@ onMounted(() => { void load() })
         <h1>내 공동구매</h1>
         <p class="muted">상품과 대표 이미지를 준비한 뒤 초안을 만들고 공개하세요.</p>
       </div>
-      <button class="button secondary" type="button" @click="emit('back')">내 상품으로</button>
+      <button class="button secondary" type="button" @click="emit('back')">판매 관리로</button>
     </div>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
