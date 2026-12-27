@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ApiRequestError, confirmTossPayment, requestMessage } from '../../api'
 import type { TossRedirect } from './toss'
 
 const props = defineProps<{ redirect: TossRedirect }>()
+const router = useRouter()
 const emit = defineEmits<{ 'session-expired': []; completed: [] }>()
 const loading = ref(false)
 const success = ref(false)
@@ -21,7 +23,7 @@ async function confirm() {
       return
     }
     success.value = true
-    window.history.replaceState(null, '', window.location.pathname)
+    void router.replace('/payment/result')
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
     else error.value = requestMessage(cause)
@@ -34,7 +36,7 @@ onMounted(() => {
   if (props.redirect.kind === 'success') void confirm()
   else {
     error.value = '결제가 완료되지 않았습니다. 내 주문에서 다시 시도할 수 있습니다.'
-    window.history.replaceState(null, '', window.location.pathname)
+    void router.replace('/payment/result')
   }
 })
 </script>

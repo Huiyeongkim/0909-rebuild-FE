@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../../api'
 import type { GroupBuy, GroupBuyPage } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
 
-defineProps<{ canPurchase: boolean }>()
-const emit = defineEmits<{ 'login-required': []; 'session-expired': [] }>()
+const props = defineProps<{ canPurchase: boolean; groupBuyId?: number }>()
+const emit = defineEmits<{
+  'login-required': []; 'session-expired': []; 'open-group-buy': [id: number]; 'show-list': []
+}>()
 const keyword = ref('')
 const appliedKeyword = ref('')
 const page = ref<GroupBuyPage | null>(null)
@@ -39,12 +41,14 @@ function submitSearch() {
 async function select(id: number) {
   loading.value = true
   error.value = ''
+  selected.value = null
   try {
-    selected.value = await getGroupBuy(id)
+    const item = await getGroupBuy(id)
+    if (props.groupBuyId === id) selected.value = item
   } catch (cause) {
-    error.value = requestMessage(cause)
+    if (props.groupBuyId === id) error.value = requestMessage(cause)
   } finally {
-    loading.value = false
+    if (props.groupBuyId === id) loading.value = false
   }
 }
 
@@ -62,7 +66,18 @@ function statusText(status: GroupBuy['status']): string {
     SUCCEEDED: '성공', FAILED: '실패' }[status]
 }
 
-onMounted(() => { void search() })
+onMounted(() => {
+  if (props.groupBuyId) void select(props.groupBuyId)
+  else void search()
+})
+
+watch(() => props.groupBuyId, (id) => {
+  if (id) void select(id)
+  else {
+    selected.value = null
+    if (!page.value) void search()
+  }
+})
 </script>
 
 <template>
@@ -88,7 +103,7 @@ onMounted(() => { void search() })
     <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
 
     <template v-if="selected">
-      <button class="catalog-back" type="button" @click="selected = null">← 목록으로</button>
+      <button class="catalog-back" type="button" @click="emit('show-list')">← 목록으로</button>
       <article class="panel catalog-detail">
         <div class="catalog-detail-image">
           <img v-if="selected.thumbnailUrl && !failedImageIds.has(selected.id)"
@@ -130,7 +145,7 @@ onMounted(() => { void search() })
       <p v-if="page.content.length === 0" class="empty-state">{{ appliedKeyword ? '검색 결과가 없습니다. 다른 검색어로 찾아보세요.' : '아직 공개된 공동구매가 없습니다.' }}</p>
       <ul v-else class="catalog-grid">
         <li v-for="item in page.content" :key="item.id">
-          <button class="catalog-card" type="button" :disabled="loading" @click="select(item.id)">
+          <button class="catalog-card" type="button" :disabled="loading" @click="emit('open-group-buy', item.id)">
             <span class="catalog-card-image">
               <img v-if="item.thumbnailUrl && !failedImageIds.has(item.id)"
                 :src="productImageUrl(item.thumbnailUrl)" :alt="`${item.productName} 대표 이미지`"

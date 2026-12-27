@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ApiRequestError, createProduct, deleteProduct, deleteProductImage, getProduct, listOwnGroupBuys, listProducts, productImageUrl,
   requestMessage, updateProduct, uploadProductImage } from '../../api'
 import type { GroupBuy, Product, ProductImage, ProductInput } from '../../types'
 
-const props = defineProps<{ initialProducts: Product[] }>()
+const props = defineProps<{
+  initialProducts: Product[]; initialProductId?: number; initialScreen?: 'list' | 'create' | 'detail' | 'edit'
+}>()
 const emit = defineEmits<{ 'session-expired': []; 'products-updated': [products: Product[]];
-  'open-group-buy': [id: number] }>()
+  'open-group-buy': [id: number]; 'open-product': [id: number]; 'new-product': [];
+  'edit-product': [id: number]; 'show-list': [] }>()
 
 const products = ref<Product[]>(props.initialProducts)
 const buys = ref<GroupBuy[]>([])
@@ -63,6 +66,11 @@ async function loadBuys() {
   try {
     buys.value = await listOwnGroupBuys()
     buysLoaded.value = true
+    if (props.initialScreen === 'edit' && selected.value
+      && !canEdit.value && !canRegisterLegacyPrice.value) {
+      screen.value = 'detail'
+      emit('open-product', selected.value.id)
+    }
   } catch (cause) {
     buysLoaded.value = false
     if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
@@ -72,16 +80,26 @@ async function loadBuys() {
   }
 }
 
-onMounted(() => { void loadBuys() })
+onMounted(() => {
+  if (props.initialProductId) void selectProduct(props.initialProductId, false)
+  else {
+    if (props.initialScreen === 'create') showCreate(false)
+    void loadBuys()
+  }
+})
 
-async function selectProduct(product: Product) {
+async function selectProduct(productId: number, navigate = true) {
   if (busy.value || detailsLoading.value) return
   detailsLoading.value = true
   error.value = ''
   try {
-    const latest = await getProduct(product.id)
-    products.value = products.value.map((item) => item.id === latest.id ? latest : item)
+    const latest = await getProduct(productId)
+    if (!navigate && props.initialProductId !== productId) return
+    products.value = products.value.some((item) => item.id === latest.id)
+      ? products.value.map((item) => item.id === latest.id ? latest : item) : [...products.value, latest]
     setSelected(latest)
+    if (props.initialScreen === 'edit' && !navigate) screen.value = 'edit'
+    if (navigate) emit('open-product', productId)
     if (!buysLoaded.value) await loadBuys()
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) {
@@ -108,18 +126,31 @@ async function refresh(selectedProductId: number | null = selectedId.value) {
   }
 }
 
-function showList() {
+function showList(navigate = true) {
   screen.value = 'list'
   error.value = ''
   success.value = ''
   window.scrollTo(0, 0)
+  if (navigate) emit('show-list')
 }
 
-function showCreate() {
+function showCreate(navigate = true) {
   screen.value = 'create'
   error.value = ''
   success.value = ''
   window.scrollTo(0, 0)
+  if (navigate) emit('new-product')
+}
+
+function showDetail() {
+  screen.value = 'detail'
+  if (selectedId.value !== null) emit('open-product', selectedId.value)
+}
+
+function showEdit() {
+  if (selectedId.value === null) return
+  screen.value = 'edit'
+  emit('edit-product', selectedId.value)
 }
 
 function validInput(name: string, description: string, category: string,
@@ -158,6 +189,7 @@ async function create() {
   await perform(async () => {
     const product = await createProduct(input)
     await refresh(product.id)
+    emit('open-product', product.id)
     newName.value = ''
     newDescription.value = ''
     newCategory.value = ''
@@ -175,6 +207,7 @@ async function save() {
     await updateProduct(id, priceOnly ? { regularPrice: input.regularPrice } : input)
     await refresh(id)
     screen.value = 'detail'
+    emit('open-product', id)
   }, priceOnly ? '정가를 등록했습니다.' : '상품 정보를 수정했습니다.')
 }
 
@@ -188,6 +221,7 @@ async function removeProduct() {
   await perform(async () => {
     await deleteProduct(id)
     await refresh(null)
+    emit('show-list')
   }, wasLinked ? '상품을 보관했습니다.' : '상품을 삭제했습니다.')
 }
 
@@ -224,6 +258,18 @@ async function removeImage(url: string) {
     await refresh(id)
   }, '이미지를 삭제했습니다.')
 }
+
+watch([() => props.initialProductId, () => props.initialScreen], ([id, nextScreen]) => {
+  if (nextScreen === 'create') {
+    if (screen.value !== 'create') showCreate(false)
+  } else if (!id) {
+    if (screen.value !== 'list') showList(false)
+  } else if (selectedId.value === id) {
+    screen.value = nextScreen === 'edit' ? 'edit' : 'detail'
+  } else {
+    void selectProduct(id, false)
+  }
+})
 </script>
 
 <template>
@@ -239,7 +285,7 @@ async function removeImage(url: string) {
           <h1>상품 관리</h1>
           <p class="muted">상품과 연결된 공동구매를 확인하고 관리하세요.</p>
         </div>
-        <button class="button" type="button" @click="showCreate">+ 상품 등록</button>
+        <button class="button" type="button" @click="showCreate()">+ 상품 등록</button>
       </div>
       <div class="group-buy-list-title"><h2>내 상품</h2><span>{{ products.length }}개</span></div>
       <p v-if="buysLoading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
@@ -250,7 +296,7 @@ async function removeImage(url: string) {
       <ul v-else class="product-management-list">
         <li v-for="product in products" :key="product.id">
           <button class="product-management-row" type="button" :disabled="busy || detailsLoading"
-            @click="selectProduct(product)">
+            @click="selectProduct(product.id)">
             <strong>{{ product.name }}</strong>
             <span>{{ product.category }}</span>
             <span>{{ buys.filter((buy) => buy.productId === product.id).length }}건</span>
@@ -261,7 +307,7 @@ async function removeImage(url: string) {
     </section>
 
     <section v-else-if="screen === 'create'">
-      <button class="catalog-back" type="button" @click="showList">← 상품 관리</button>
+      <button class="catalog-back" type="button" @click="showList()">← 상품 관리</button>
       <div class="page-heading"><div><h1>상품 등록</h1>
         <p class="muted">상품 정보를 등록한 뒤 이미지와 공동구매를 추가할 수 있습니다.</p></div></div>
       <form class="form-stack product-edit-form" @submit.prevent="create">
@@ -279,7 +325,7 @@ async function removeImage(url: string) {
     </section>
 
     <section v-else-if="selected">
-      <button class="catalog-back" type="button" @click="screen === 'edit' ? screen = 'detail' : showList()">
+        <button class="catalog-back" type="button" @click="screen === 'edit' ? showDetail() : showList()">
         {{ screen === 'edit' ? '← 상품 상세' : '← 상품 관리' }}</button>
       <template v-if="screen === 'edit'">
         <div class="page-heading"><div><h1>{{ canRegisterLegacyPrice ? '정가 등록' : '상품 수정' }}</h1>
@@ -309,9 +355,9 @@ async function removeImage(url: string) {
             <p class="muted">상품 #{{ selected.id }}</p></div>
           <div class="product-actions">
             <button v-if="canEdit" class="button secondary" type="button" :disabled="busy"
-              @click="screen = 'edit'">상품 수정</button>
+              @click="showEdit">상품 수정</button>
             <button v-else-if="canRegisterLegacyPrice" class="button secondary" type="button" :disabled="busy"
-              @click="screen = 'edit'">정가 등록</button>
+              @click="showEdit">정가 등록</button>
             <button v-if="canDelete" class="button secondary" type="button" :disabled="busy"
               @click="removeProduct">{{ relatedBuys.length ? '상품 보관' : '상품 삭제' }}</button>
           </div>
