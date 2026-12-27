@@ -155,7 +155,7 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .address-card p { margin: 8px 0 0; color: var(--muted); }
 .address-actions { margin-top: 16px; }
 .address-actions .button { min-height: 38px; padding: 6px 12px; font-size: .85rem; }
-.point-history, .operator-orders { margin-top: 20px; }
+.point-history { margin-top: 20px; }
 .point-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
 .point-list li div { display: flex; flex-direction: column; gap: 4px; }
 .point-positive { color: #286342; }
@@ -169,6 +169,54 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .operator-order-search input, .operator-order-search select { min-height: 42px; padding: 8px; border: 1px solid var(--line); border-radius: 2px; }
 .operator-order-search input { width: 140px; }
 .operator-order-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 14px; border: 1px solid var(--line); }
+.group-buy-list-heading { align-items: flex-start; margin-bottom: 0; }
+.group-buy-list-heading .button { flex: none; }
+.group-buy-list-title { display: flex; align-items: baseline; gap: 10px; margin: 42px 0 22px; }
+.group-buy-list-title h2 { margin: 0; font-size: 1.2rem; }
+.group-buy-list-title span { color: var(--muted); font-size: .84rem; }
+.group-buy-filters { display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
+.group-buy-filters button { flex: none; padding: 0 0 14px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font-size: .88rem; }
+.group-buy-filters button.active { border-bottom-color: var(--ink); color: var(--ink); font-weight: 700; }
+.group-buy-table-head, .group-buy-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 145px 125px 14px; align-items: center; gap: 12px; padding: 14px; }
+.group-buy-table-head { border-bottom: 1px solid var(--ink); color: var(--muted); font-size: .78rem; font-weight: 700; }
+.group-buy-list { margin: 0; padding: 0; list-style: none; }
+.group-buy-row { width: 100%; min-height: 72px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: var(--ink); text-align: left; }
+.group-buy-row:hover { background: #fafafa; }
+.group-buy-row:hover .group-buy-row-title { text-decoration: underline; text-underline-offset: 3px; }
+.group-buy-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-buy-row .status-badge { width: fit-content; white-space: nowrap; }
+.group-buy-row-progress, .group-buy-row-end { color: #555; font-size: .84rem; }
+.group-buy-row-arrow { color: var(--muted); font-size: 1.2rem; }
+.group-buy-detail-heading { align-items: flex-start; margin-bottom: 38px; }
+.group-buy-detail-heading .status-badge { flex: none; margin-top: 8px; }
+.group-buy-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-bottom: 38px; padding: 23px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line); }
+.group-buy-overview div { display: flex; flex-direction: column; gap: 9px; }
+.group-buy-overview span { color: var(--muted); font-size: .84rem; }
+.group-buy-overview strong { font-size: 1.3rem; letter-spacing: -.03em; }
+.group-buy-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 30px; }
+.group-buy-orders-section { margin-top: 42px; }
+.group-buy-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 17px; border-bottom: 1px solid var(--ink); }
+.group-buy-section-heading h2 { margin: 0; }
+.group-buy-orders-section .operator-order-search { margin: 21px 0; }
+.group-buy-order-head, .group-buy-order-summary { display: grid; grid-template-columns: 1fr 1fr 1.1fr 1.5fr; gap: 16px; padding: 14px 12px; font-size: .84rem; }
+.group-buy-order-head { background: #f8f8f8; color: var(--muted); font-size: .78rem; font-weight: 700; }
+.group-buy-order-list { gap: 0; }
+.group-buy-order-list li { display: block; padding: 0; border: 0; border-bottom: 1px solid var(--line); }
+.group-buy-order-extra { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 12px 14px; font-size: .84rem; }
+.group-buy-order-review { padding: 0 12px 14px; }
+.group-buy-info { margin-top: 43px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.group-buy-info summary { padding: 20px 0; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
+.group-buy-info dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 30px; margin: 0; padding: 8px 0 24px; }
+.group-buy-info dt { margin-bottom: 7px; color: var(--muted); font-size: .8rem; }
+.group-buy-info dd { margin: 0; font-size: .9rem; }
+.group-buy-settlement-section { margin-top: 46px; padding-top: 24px; border-top: 1px solid var(--line); }
+.group-buy-settlement-section h3 { margin-top: 34px; }
+.group-buy-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 22px; max-width: 700px; }
+.group-buy-form-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.group-buy-form-field.wide { grid-column: 1 / -1; }
+.group-buy-form-field label { font-size: .88rem; font-weight: 700; }
+.group-buy-form-field input, .group-buy-form-field select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 2px; background: #fff; color: var(--ink); }
+.group-buy-form-submit { grid-column: 1 / -1; justify-self: start; margin-top: 10px; }
 
 @media (max-width: 900px) {
   .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -184,6 +232,21 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
   .account-menu-heading-spaced { margin-top: 20px; }
   .account-menu-link { min-height: 40px; }
   .account-breadcrumb { margin-bottom: 20px; }
+  .group-buy-list-heading { flex-direction: column; gap: 18px; }
+  .group-buy-list-title { margin-top: 33px; }
+  .group-buy-filters { gap: 17px; overflow-x: auto; }
+  .group-buy-filters button { font-size: .82rem; }
+  .group-buy-table-head, .group-buy-order-head { display: none; }
+  .group-buy-row { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; min-height: 92px; padding: 16px 0; }
+  .group-buy-row-title { grid-column: 1; }
+  .group-buy-row .status-badge { grid-column: 2; grid-row: 1; }
+  .group-buy-row-progress, .group-buy-row-end { grid-column: 1; }
+  .group-buy-row-arrow { grid-column: 2; grid-row: 2 / 4; justify-self: end; }
+  .group-buy-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .group-buy-overview strong { font-size: 1.1rem; }
+  .group-buy-order-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 18px 0; }
+  .group-buy-order-extra, .group-buy-order-review { padding-right: 0; padding-left: 0; }
+  .group-buy-info dl, .group-buy-form { grid-template-columns: 1fr; }
 }
 @media (max-width: 650px) {
   .site-header { align-items: flex-start; flex-direction: column; gap: 5px; padding: 13px 16px; }

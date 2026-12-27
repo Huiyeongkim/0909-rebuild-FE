@@ -11,6 +11,17 @@ const emit = defineEmits<{ 'session-expired': [] }>()
 const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
 const selected = computed(() => buys.value.find((item) => item.id === selectedId.value) ?? null)
+const screen = ref<'list' | 'detail' | 'form'>('list')
+const groupBuyFilter = ref<'all' | 'draft' | 'open' | 'ended'>('all')
+const filteredBuys = computed(() => buys.value.filter((item) => {
+  if (groupBuyFilter.value === 'draft') return item.status === 'DRAFT'
+  if (groupBuyFilter.value === 'open') return item.status === 'OPEN' || item.status === 'CLOSING'
+  if (groupBuyFilter.value === 'ended') return item.status === 'SUCCEEDED' || item.status === 'FAILED'
+  return true
+}))
+const draftCount = computed(() => buys.value.filter((item) => item.status === 'DRAFT').length)
+const openCount = computed(() => buys.value.filter((item) => item.status === 'OPEN' || item.status === 'CLOSING').length)
+const endedCount = computed(() => buys.value.filter((item) => item.status === 'SUCCEEDED' || item.status === 'FAILED').length)
 const busy = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -50,13 +61,17 @@ function statusText(status: GroupBuy['status']): string {
     SUCCEEDED: '성공', FAILED: '실패' }[status]
 }
 
+function orderStatusText(status: OrderStatus): string {
+  return { PAYMENT_PENDING: '결제 대기', PAID: '결제 완료', EXPIRED: '결제 만료',
+    CANCEL_REQUESTED: '취소 처리 중', CANCELLED: '취소 완료' }[status]
+}
+
 function shipmentText(status: ShipmentStatus): string {
   return { REQUESTED: '배송 요청', IN_TRANSIT: '배송 중', DELIVERED: '배송 완료',
     CANCELLED: '배송 취소', RETURNED: '반품 완료' }[status]
 }
 
-function choose(item: GroupBuy, initialOrderId: number | null = null) {
-  selectedId.value = item.id
+function fillForm(item: GroupBuy) {
   productId.value = item.productId
   title.value = item.title
   unitPrice.value = item.unitPrice
@@ -64,6 +79,13 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   maxQuantity.value = item.maxQuantity
   startsAt.value = localDateTime(item.startsAt)
   endsAt.value = localDateTime(item.endsAt)
+}
+
+function choose(item: GroupBuy, initialOrderId: number | null = null) {
+  screen.value = 'detail'
+  window.scrollTo(0, 0)
+  selectedId.value = item.id
+  fillForm(item)
   error.value = ''
   success.value = ''
   orders.value = null
@@ -82,6 +104,8 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
 }
 
 function newDraft() {
+  screen.value = 'form'
+  window.scrollTo(0, 0)
   selectedId.value = null
   productId.value = props.products[0]?.id ?? 0
   title.value = ''
@@ -104,8 +128,25 @@ function newDraft() {
   returnRejectReason.value = ''
 }
 
+function editDraft() {
+  if (selected.value?.status !== 'DRAFT') return
+  fillForm(selected.value)
+  screen.value = 'form'
+  window.scrollTo(0, 0)
+  error.value = ''
+  success.value = ''
+}
+
+function showList() {
+  screen.value = 'list'
+  window.scrollTo(0, 0)
+  error.value = ''
+  success.value = ''
+}
+
 async function loadOrders(page = 0) {
   if (selectedId.value === null) return
+  const groupBuyId = selectedId.value
   const id = orderIdFilter.value.trim()
   if (id && (!Number.isSafeInteger(Number(id)) || Number(id) < 1)) {
     ordersError.value = '주문번호는 양의 정수로 입력해 주세요.'
@@ -114,13 +155,16 @@ async function loadOrders(page = 0) {
   ordersLoading.value = true
   ordersError.value = ''
   try {
-    orders.value = await listOperatorOrders(selectedId.value, page,
+    const result = await listOperatorOrders(groupBuyId, page,
       id ? Number(id) : undefined, orderStatusFilter.value || undefined)
+    if (selectedId.value === groupBuyId) orders.value = result
   } catch (cause) {
-    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
-    else ordersError.value = requestMessage(cause)
+    if (selectedId.value === groupBuyId) {
+      if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+      else ordersError.value = requestMessage(cause)
+    }
   } finally {
-    ordersLoading.value = false
+    if (selectedId.value === groupBuyId) ordersLoading.value = false
   }
 }
 
@@ -287,78 +331,110 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <div class="dashboard">
-    <div class="page-heading">
-      <div>
-        <p class="eyebrow">운영자 공간</p>
-        <h1>내 공동구매</h1>
-        <p class="muted">상품과 대표 이미지를 준비한 뒤 초안을 만들고 공개하세요.</p>
-      </div>
-    </div>
+  <div class="dashboard group-buy-dashboard">
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
-    <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
-    <div class="dashboard-grid">
-      <section class="panel">
-        <div class="list-heading catalog-list-heading">
-          <h2>등록한 공동구매</h2>
-          <button class="button secondary" type="button" @click="newDraft">새 초안</button>
+    <section v-if="screen === 'list'">
+      <div class="page-heading group-buy-list-heading">
+        <div>
+          <h1>내 공동구매</h1>
+          <p class="muted">모집 상태와 주문 현황을 한눈에 확인하세요.</p>
         </div>
-        <p v-if="!loading && buys.length === 0" class="empty-state">등록한 공동구매가 없습니다.</p>
-        <ul class="product-list">
-          <li v-for="item in buys" :key="item.id">
-            <button class="product-item" :class="{ active: selectedId === item.id }" type="button" @click="choose(item)">
-              <span class="product-name">{{ item.title }}</span>
-              <span class="product-category">{{ statusText(item.status) }}</span>
-            </button>
-          </li>
-        </ul>
-      </section>
-      <section class="panel">
-        <h2>{{ selected ? '공동구매 정보' : '공동구매 초안 만들기' }}</h2>
-        <form class="form-stack" @submit.prevent="save">
-          <label for="buy-product">상품</label>
+        <button class="button" type="button" @click="newDraft">+ 새 초안 만들기</button>
+      </div>
+      <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
+      <div class="group-buy-list-title"><h2>등록한 공동구매</h2><span>{{ buys.length }}건</span></div>
+      <div class="group-buy-filters" aria-label="공동구매 상태 필터">
+        <button type="button" :class="{ active: groupBuyFilter === 'all' }"
+          :aria-pressed="groupBuyFilter === 'all'" @click="groupBuyFilter = 'all'">전체 {{ buys.length }}</button>
+        <button type="button" :class="{ active: groupBuyFilter === 'draft' }"
+          :aria-pressed="groupBuyFilter === 'draft'" @click="groupBuyFilter = 'draft'">초안 {{ draftCount }}</button>
+        <button type="button" :class="{ active: groupBuyFilter === 'open' }"
+          :aria-pressed="groupBuyFilter === 'open'" @click="groupBuyFilter = 'open'">진행 중 {{ openCount }}</button>
+        <button type="button" :class="{ active: groupBuyFilter === 'ended' }"
+          :aria-pressed="groupBuyFilter === 'ended'" @click="groupBuyFilter = 'ended'">종료 {{ endedCount }}</button>
+      </div>
+      <div class="group-buy-table-head" aria-hidden="true"><span>공동구매</span><span>상태</span>
+        <span>결제 완료 / 목표</span><span>모집 마감</span><span></span></div>
+      <p v-if="!loading && !error && buys.length === 0" class="empty-state">등록한 공동구매가 없습니다.</p>
+      <p v-else-if="!loading && !error && filteredBuys.length === 0" class="empty-state">
+        해당 상태의 공동구매가 없습니다.</p>
+      <ul class="group-buy-list">
+        <li v-for="item in filteredBuys" :key="item.id">
+          <button class="group-buy-row" type="button" @click="choose(item)">
+            <strong class="group-buy-row-title">{{ item.title }}</strong>
+            <span class="status-badge">{{ statusText(item.status) }}</span>
+            <span class="group-buy-row-progress">{{ item.paidQuantity }}개 / {{ item.targetQuantity }}개</span>
+            <span class="group-buy-row-end">{{ new Date(item.endsAt).toLocaleDateString('ko-KR') }}</span>
+            <span class="group-buy-row-arrow" aria-hidden="true">›</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="screen === 'form'">
+      <button class="catalog-back" type="button" @click="selected ? screen = 'detail' : showList()">
+        {{ selected ? '← 공동구매 상세' : '← 내 공동구매' }}</button>
+      <div class="page-heading">
+        <div>
+          <h1>{{ selected ? '초안 수정' : '새 초안 만들기' }}</h1>
+          <p class="muted">상품과 모집 조건을 입력한 뒤 초안으로 저장하세요.</p>
+        </div>
+      </div>
+      <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
+      <form class="group-buy-form" @submit.prevent="save">
+        <div class="group-buy-form-field wide"><label for="buy-product">상품</label>
           <select id="buy-product" v-model.number="productId" :disabled="!!selected" required>
             <option v-for="product in products" :key="product.id" :value="product.id">{{ product.name }}</option>
-          </select>
-          <label for="buy-title">제목</label>
-          <input id="buy-title" v-model="title" maxlength="120" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <label for="buy-price">개당 가격(원)</label>
-          <input id="buy-price" v-model.number="unitPrice" type="number" min="1" step="1" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <label for="buy-target">목표 수량</label>
-          <input id="buy-target" v-model.number="targetQuantity" type="number" min="1" step="1" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <label for="buy-max">최대 수량</label>
-          <input id="buy-max" v-model.number="maxQuantity" type="number" min="1" step="1" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <label for="buy-start">모집 시작</label>
-          <input id="buy-start" v-model="startsAt" type="datetime-local" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <label for="buy-end">모집 마감</label>
-          <input id="buy-end" v-model="endsAt" type="datetime-local" :disabled="selected?.status !== undefined && selected.status !== 'DRAFT'" required />
-          <button v-if="!selected || selected.status === 'DRAFT'" class="button" type="submit"
-            :disabled="busy || products.length === 0">{{ selected ? '초안 수정' : '초안 생성' }}</button>
-        </form>
-        <template v-if="selected">
-          <div class="section-divider"></div>
-          <p>상태: <strong>{{ statusText(selected.status) }}</strong></p>
-          <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개</p>
-          <p v-if="selected.finalPaidQuantity !== null">
-            성립 판정 당시 결제 완료 {{ selected.finalPaidQuantity }}개
-          </p>
-          <p v-if="selected.status === 'CLOSING'" class="muted">
-            결제 대기 주문을 정리한 뒤 성공 여부가 확정됩니다.
-          </p>
-          <p v-if="selected.status === 'FAILED'" class="muted">
-            결제 완료 주문의 취소·포인트 복원을 처리하고 있습니다. 아래 주문 상태를 확인해 주세요.
-          </p>
-          <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
-            :disabled="busy" @click="publish">공동구매 공개</button>
-          <button class="button secondary refresh-button" type="button" :disabled="loading"
-            @click="load(); loadOrders(orders?.number ?? 0)">상태 새로고침</button>
-        </template>
-        <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
-      </section>
-    </div>
-    <section v-if="selected" class="panel operator-orders">
-      <h2>이 공동구매의 주문</h2>
+          </select></div>
+        <div class="group-buy-form-field wide"><label for="buy-title">제목</label>
+          <input id="buy-title" v-model="title" maxlength="120" required /></div>
+        <div class="group-buy-form-field"><label for="buy-price">개당 가격(원)</label>
+          <input id="buy-price" v-model.number="unitPrice" type="number" min="1" step="1" required /></div>
+        <div class="group-buy-form-field"><label for="buy-target">목표 수량</label>
+          <input id="buy-target" v-model.number="targetQuantity" type="number" min="1" step="1" required /></div>
+        <div class="group-buy-form-field wide"><label for="buy-max">최대 수량</label>
+          <input id="buy-max" v-model.number="maxQuantity" type="number" min="1" step="1" required /></div>
+        <div class="group-buy-form-field"><label for="buy-start">모집 시작</label>
+          <input id="buy-start" v-model="startsAt" type="datetime-local" required /></div>
+        <div class="group-buy-form-field"><label for="buy-end">모집 마감</label>
+          <input id="buy-end" v-model="endsAt" type="datetime-local" required /></div>
+        <button class="button group-buy-form-submit" type="submit" :disabled="busy || products.length === 0">
+          {{ busy ? '저장 중...' : selected ? '초안 수정' : '초안 생성' }}</button>
+      </form>
+    </section>
+
+    <template v-if="screen === 'detail' && selected">
+      <button class="catalog-back" type="button" @click="showList">← 내 공동구매</button>
+      <div class="page-heading group-buy-detail-heading">
+        <div>
+          <h1>{{ selected.title }}</h1>
+          <p class="muted">선택한 공동구매의 모집과 주문 상태를 확인하세요.</p>
+        </div>
+        <span class="status-badge">{{ statusText(selected.status) }}</span>
+      </div>
+      <div class="group-buy-overview">
+        <div><span>결제 완료</span><strong>{{ selected.paidQuantity }}개</strong></div>
+        <div><span>목표 수량</span><strong>{{ selected.targetQuantity }}개</strong></div>
+        <div><span>모집 마감</span><strong>{{ new Date(selected.endsAt).toLocaleDateString('ko-KR') }}</strong></div>
+      </div>
+      <p v-if="selected.finalPaidQuantity !== null" class="muted">
+        성립 판정 당시 결제 완료 {{ selected.finalPaidQuantity }}개
+      </p>
+      <p v-if="selected.status === 'CLOSING'" class="muted">
+        결제 대기 주문을 정리한 뒤 성공 여부가 확정됩니다.</p>
+      <p v-if="selected.status === 'FAILED'" class="muted">
+        결제 완료 주문의 취소·포인트 복원을 처리하고 있습니다. 아래 주문 상태를 확인해 주세요.</p>
+      <div v-if="selected.status === 'DRAFT'" class="group-buy-detail-actions">
+        <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
+          @click="editDraft">초안 수정</button>
+        <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
+          :disabled="busy" @click="publish">공동구매 공개</button>
+      </div>
+      <section class="group-buy-orders-section">
+        <div class="group-buy-section-heading"><h2>주문 내역</h2>
+          <button class="button secondary" type="button" :disabled="loading"
+            @click="load(); loadOrders(orders?.number ?? 0)">상태 새로고침</button></div>
       <form class="operator-order-search" @submit.prevent="loadOrders()">
         <label for="operator-order-id">주문번호</label>
         <input id="operator-order-id" v-model="orderIdFilter" inputmode="numeric" placeholder="전체" />
@@ -377,24 +453,34 @@ onMounted(() => { void load() })
       <p v-if="ordersError" class="notice error" role="alert">{{ ordersError }}</p>
       <p v-if="ordersNotice" class="notice success" role="status">{{ ordersNotice }}</p>
       <p v-if="orders && orders.content.length === 0" class="empty-state">해당하는 주문이 없습니다.</p>
-      <ul v-if="orders?.content.length" class="operator-order-list">
+      <div v-if="orders?.content.length" class="group-buy-order-head" aria-hidden="true">
+        <span>주문번호</span><span>상태</span><span>수량 · 금액</span><span>주문 시각</span>
+      </div>
+      <ul v-if="orders?.content.length" class="operator-order-list group-buy-order-list">
         <li v-for="order in orders.content" :key="order.id">
-          <strong>#{{ order.id }} · {{ order.status }}</strong>
-          <span>{{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</span>
-          <span v-if="order.shipmentStatus">{{ shipmentText(order.shipmentStatus) }}</span>
-          <span v-if="order.returnStatus">반품:
-            {{ { REQUESTED: '심사 대기', REJECTED: '반려', REFUND_PENDING: '환불 처리 중',
-              REFUNDED: '환불 완료' }[order.returnStatus] }}</span>
-          <span v-if="order.returnReason" class="muted">반품 사유: {{ order.returnReason }}</span>
-          <span v-if="order.cancellationReason" class="muted">
-            취소 사유: {{ { CUSTOMER_REQUEST: '고객 요청', GROUP_BUY_FAILED: '공동구매 실패',
-              RETURN_APPROVED: '반품 승인' }[order.cancellationReason] }}
-            <template v-if="order.cancellationRequestedAt"> ·
-              {{ new Date(order.cancellationRequestedAt).toLocaleString('ko-KR') }}</template>
-          </span>
-          <span v-if="order.returnRejectionReason" class="muted">
-            반려 사유: {{ order.returnRejectionReason }}</span>
-          <div v-if="order.returnStatus === 'REQUESTED'" class="return-review">
+          <div class="group-buy-order-summary">
+            <strong>#{{ order.id }}</strong>
+            <span>{{ orderStatusText(order.status) }}</span>
+            <span>{{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</span>
+            <span>{{ new Date(order.createdAt).toLocaleString('ko-KR') }}</span>
+          </div>
+          <div v-if="order.shipmentStatus || order.returnStatus || order.cancellationReason"
+            class="group-buy-order-extra">
+            <span v-if="order.shipmentStatus">{{ shipmentText(order.shipmentStatus) }}</span>
+            <span v-if="order.returnStatus">반품:
+              {{ { REQUESTED: '심사 대기', REJECTED: '반려', REFUND_PENDING: '환불 처리 중',
+                REFUNDED: '환불 완료' }[order.returnStatus] }}</span>
+            <span v-if="order.returnReason" class="muted">반품 사유: {{ order.returnReason }}</span>
+            <span v-if="order.cancellationReason" class="muted">
+              취소 사유: {{ { CUSTOMER_REQUEST: '고객 요청', GROUP_BUY_FAILED: '공동구매 실패',
+                RETURN_APPROVED: '반품 승인' }[order.cancellationReason] }}
+              <template v-if="order.cancellationRequestedAt"> ·
+                {{ new Date(order.cancellationRequestedAt).toLocaleString('ko-KR') }}</template>
+            </span>
+            <span v-if="order.returnRejectionReason" class="muted">
+              반려 사유: {{ order.returnRejectionReason }}</span>
+          </div>
+          <div v-if="order.returnStatus === 'REQUESTED'" class="return-review group-buy-order-review">
             <div class="form-actions">
               <button class="button" type="button" :disabled="returnBusyId !== null"
                 @click="approveReturn(order.id)">
@@ -416,7 +502,6 @@ onMounted(() => { void load() })
               </div>
             </form>
           </div>
-          <span class="muted">{{ new Date(order.createdAt).toLocaleString('ko-KR') }}</span>
         </li>
       </ul>
       <div v-if="orders && orders.totalPages > 1" class="catalog-pagination">
@@ -427,8 +512,18 @@ onMounted(() => { void load() })
           :disabled="ordersLoading || orders.number + 1 >= orders.totalPages"
           @click="loadOrders(orders.number + 1)">다음</button>
       </div>
-    </section>
-    <section v-if="selected?.status === 'SUCCEEDED'" class="panel operator-orders">
+      </section>
+      <details class="group-buy-info">
+        <summary>공동구매 기본 정보</summary>
+        <dl>
+          <div><dt>상품</dt><dd>{{ selected.productName }}</dd></div>
+          <div><dt>개당 가격</dt><dd>{{ selected.unitPrice.toLocaleString() }}원</dd></div>
+          <div><dt>모집 시작</dt><dd>{{ new Date(selected.startsAt).toLocaleString('ko-KR') }}</dd></div>
+          <div><dt>모집 마감</dt><dd>{{ new Date(selected.endsAt).toLocaleString('ko-KR') }}</dd></div>
+          <div><dt>최대 수량</dt><dd>{{ selected.maxQuantity }}개</dd></div>
+        </dl>
+      </details>
+    <section v-if="selected.status === 'SUCCEEDED'" class="group-buy-settlement-section">
       <h2>정산 예상 명세</h2>
       <p class="muted">가상 배송 완료 후 14일이 지난 주문입니다. 주문 총액의 판매수수료 5%를 제외한 시연용 예상액이며 실제 지급 가능 금액은 아닙니다. 공통 포인트와 PG 비용은 플랫폼 부담입니다.</p>
       <button class="button secondary" type="button" :disabled="candidatesLoading"
@@ -487,5 +582,6 @@ onMounted(() => { void load() })
           @click="loadRefundExclusions(refundExclusions.number + 1)">다음</button>
       </div>
     </section>
+    </template>
   </div>
 </template>
