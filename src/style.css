@@ -32,7 +32,8 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .header-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .header-login { min-height: 34px !important; padding: 6px 13px !important; border-color: #cfcfcf !important; background: #fff !important; color: var(--ink) !important; font-size: .83rem; }
 .header-login:hover { border-color: var(--ink) !important; background: #fff !important; }
-.header-demo { min-height: 34px; padding: 6px 10px; font-size: .83rem; white-space: nowrap; }
+.header-demo { padding: 8px 0; border: 0; background: none; color: #1d4ed8; font-size: .88rem; font-weight: 700; white-space: nowrap; }
+.header-demo:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
 .page-content { width: min(100% - 48px, 1200px); margin: 0 auto; padding: 42px 0 90px; }
 .account-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 48px; align-items: start; }
 .account-sidebar { position: sticky; top: 24px; min-width: 0; padding-right: 22px; border-right: 1px solid var(--line); }

@@ -199,11 +199,11 @@ function showOrders() {
           판매 관리<span v-if="unreadNotifications"> ({{ unreadNotifications }})</span>
         </button>
         <button v-if="sessionKind === 'admin'" class="header-link" type="button" @click="view = 'admin'">관리자</button>
-        <button v-if="sessionKind === 'guest'" class="button secondary header-demo" type="button"
+        <button v-if="sessionKind === 'guest'" class="header-demo" type="button"
           :disabled="demoBusy !== null || loginBusy" @click="signInDemo('MEMBER')">
           {{ demoBusy === 'MEMBER' ? '체험 로그인 중...' : '멤버 체험' }}
         </button>
-        <button v-if="sessionKind === 'guest'" class="button secondary header-demo" type="button"
+        <button v-if="sessionKind === 'guest'" class="header-demo" type="button"
           :disabled="demoBusy !== null || loginBusy" @click="signInDemo('OPERATOR')">
           {{ demoBusy === 'OPERATOR' ? '체험 로그인 중...' : '운영자 체험' }}
         </button>
