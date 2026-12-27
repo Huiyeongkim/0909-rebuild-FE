@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { demoLogin, listOperatorNotifications, login, logout, requestMessage, signup } from './api'
 import type { DemoAccount } from './api'
 import { resolveSession } from './features/auth/session'
 import type { Session } from './features/auth/session'
 import type { OperatorApplication, Product } from './types'
 import AddressBookView from './features/account/AddressBookView.vue'
-import MyPageView from './features/account/MyPageView.vue'
+import AccountNavigation from './features/account/AccountNavigation.vue'
+import type { AccountView } from './features/account/accountNavigation'
 import AdminApplicationView from './features/admin/AdminApplicationView.vue'
 import GroupBuyCatalogView from './features/catalog/GroupBuyCatalogView.vue'
 import LoginForm from './features/auth/LoginForm.vue'
 import MemberApplicationView from './features/account/MemberApplicationView.vue'
 import ProductDashboard from './features/operator/ProductDashboard.vue'
-import SalesHomeView from './features/operator/SalesHomeView.vue'
 import OperatorGroupBuyView from './features/operator/OperatorGroupBuyView.vue'
 import PointHistoryView from './features/account/PointHistoryView.vue'
 import MyOrdersView from './features/orders/MyOrdersView.vue'
@@ -24,7 +24,15 @@ import type { TossRedirect } from './features/orders/toss'
 
 type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
   | 'addresses' | 'catalog' | 'operator-buys' | 'operator-notifications'
-  | 'points' | 'orders' | 'my-page' | 'sales-home' | 'toss-result' | 'error'
+  | 'points' | 'orders' | 'toss-result' | 'error'
+
+const accountViews: AccountView[] = [
+  'orders', 'points', 'addresses', 'member', 'operator', 'operator-buys', 'operator-notifications',
+]
+const accountLabels: Record<AccountView, string> = {
+  orders: '주문 내역', points: '포인트', addresses: '배송지', member: '운영자 신청',
+  operator: '상품 관리', 'operator-buys': '내 공동구매', 'operator-notifications': '운영 알림',
+}
 
 const view = ref<View>('catalog')
 const sessionKind = ref<Session['kind']>('guest')
@@ -42,6 +50,8 @@ const pageError = ref('')
 const tossRedirect = ref<TossRedirect | null>(null)
 const unreadNotifications = ref<number | null>(null)
 const notificationDestination = ref<{ groupBuyId: number; orderId: number | null } | null>(null)
+const accountView = computed(() => accountViews.find((candidate) => candidate === view.value) ?? null)
+const accountSection = computed(() => accountView.value?.startsWith('operator') ? '판매 관리' : '마이페이지')
 
 async function refreshUnreadNotifications() {
   try {
@@ -62,12 +72,17 @@ function showCatalog() {
 }
 
 function showMyPage() {
-  view.value = 'my-page'
+  view.value = 'orders'
 }
 
 function showSalesHome() {
   notificationDestination.value = null
-  view.value = 'sales-home'
+  view.value = 'operator'
+}
+
+function selectAccountView(destination: AccountView) {
+  if (destination === 'operator-buys') notificationDestination.value = null
+  view.value = destination
 }
 
 function showSignup() {
@@ -103,7 +118,7 @@ async function loadSession(destination: 'catalog' | 'account' = 'catalog') {
     const session = await resolveSession()
     sessionKind.value = session.kind
     view.value = destination === 'account'
-      ? (session.kind === 'guest' ? 'guest' : 'my-page') : 'catalog'
+      ? (session.kind === 'guest' ? 'guest' : 'orders') : 'catalog'
     if (session.kind === 'operator') products.value = session.products
     if (session.kind === 'operator') void refreshUnreadNotifications()
     else unreadNotifications.value = null
@@ -208,39 +223,36 @@ function showOrders() {
         :success="signupSuccess" @login="signIn" @signup="showSignup" />
       <SignupForm v-else-if="view === 'signup'" :busy="signupBusy" :error="signupError"
         @signup="signUp" @login="showLogin" />
-      <MyPageView v-else-if="view === 'my-page'" :show-operator-application="sessionKind === 'member'"
-        @orders="showOrders" @points="view = 'points'" @addresses="view = 'addresses'"
-        @application="view = 'member'" />
-      <SalesHomeView v-else-if="view === 'sales-home'" :unread-notifications="unreadNotifications"
-        @products="view = 'operator'" @group-buys="view = 'operator-buys'"
-        @notifications="view = 'operator-notifications'" />
-      <AddressBookView v-else-if="view === 'addresses'" @back="showMyPage"
-        @session-expired="loadSession" />
-      <PointHistoryView v-else-if="view === 'points'" @back="showMyPage"
-        @session-expired="loadSession" />
-      <MyOrdersView v-else-if="view === 'orders'" @back="showMyPage"
-        @session-expired="loadSession" />
+      <div v-else-if="accountView" class="account-layout">
+        <AccountNavigation :view="accountView" :role="sessionKind"
+          :unread-notifications="unreadNotifications" @select="selectAccountView" />
+        <div class="account-content">
+          <p class="account-breadcrumb">{{ accountSection }} / {{ accountLabels[accountView] }}</p>
+          <AddressBookView v-if="view === 'addresses'" @session-expired="loadSession" />
+          <PointHistoryView v-else-if="view === 'points'" @session-expired="loadSession" />
+          <MyOrdersView v-else-if="view === 'orders'" @session-expired="loadSession" />
+          <OperatorNotificationsView v-else-if="view === 'operator-notifications'"
+            @session-expired="loadSession" @unread-changed="unreadNotifications = $event"
+            @open-orders="openNotificationOrders" />
+          <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
+            :initial-group-buy-id="notificationDestination?.groupBuyId"
+            :initial-order-id="notificationDestination?.orderId" @session-expired="loadSession" />
+          <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
+            @logout="signOut" @session-expired="loadSession"
+            @application-updated="memberApplication = $event" />
+          <ProductDashboard v-else-if="view === 'operator'" :initial-products="products"
+            @logout="signOut" @session-expired="loadSession"
+            @products-updated="products = $event" />
+        </div>
+      </div>
       <TossResultView v-else-if="view === 'toss-result' && tossRedirect" :redirect="tossRedirect"
         @session-expired="loadSession" @completed="showOrders" />
       <GroupBuyCatalogView v-else-if="view === 'catalog'" :key="catalogKey"
         :can-purchase="sessionKind !== 'guest'"
         @login-required="showLogin" @session-expired="loadSession" />
-      <OperatorNotificationsView v-else-if="view === 'operator-notifications'"
-        @back="showSalesHome" @session-expired="loadSession"
-        @unread-changed="unreadNotifications = $event" @open-orders="openNotificationOrders" />
-      <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
-        :initial-group-buy-id="notificationDestination?.groupBuyId"
-        :initial-order-id="notificationDestination?.orderId"
-        @back="showSalesHome" @session-expired="loadSession" />
-      <MemberApplicationView v-else-if="view === 'member'" :initial-application="memberApplication"
-        @back="showMyPage" @logout="signOut" @session-expired="loadSession"
-        @application-updated="memberApplication = $event" />
       <AdminApplicationView v-else-if="view === 'admin'" :initial-applications="adminApplications"
         @back="showMyPage" @logout="signOut" @session-expired="loadSession"
         @applications-updated="adminApplications = $event" />
-      <ProductDashboard v-else-if="view === 'operator'" :initial-products="products"
-        @back="showSalesHome" @logout="signOut" @session-expired="loadSession"
-        @products-updated="products = $event" />
       <div v-else class="center-panel">
         <h1>서비스에 연결할 수 없습니다</h1>
         <p>백엔드 실행 상태를 확인한 뒤 다시 시도해 주세요.</p>

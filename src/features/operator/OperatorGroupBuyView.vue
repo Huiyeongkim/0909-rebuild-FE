@@ -7,7 +7,7 @@ import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, Settleme
   RefundExclusionPage, ShipmentStatus } from '../../types'
 
 const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
-const emit = defineEmits<{ back: []; 'session-expired': [] }>()
+const emit = defineEmits<{ 'session-expired': [] }>()
 const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
 const selected = computed(() => buys.value.find((item) => item.id === selectedId.value) ?? null)
@@ -294,7 +294,6 @@ onMounted(() => { void load() })
         <h1>내 공동구매</h1>
         <p class="muted">상품과 대표 이미지를 준비한 뒤 초안을 만들고 공개하세요.</p>
       </div>
-      <button class="button secondary" type="button" @click="emit('back')">판매 관리로</button>
     </div>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
