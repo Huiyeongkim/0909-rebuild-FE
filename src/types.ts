@@ -61,7 +61,7 @@ export interface AddressInput {
   isDefault: boolean
 }
 
-export type GroupBuyStatus = 'DRAFT' | 'OPEN' | 'CLOSING' | 'SUCCEEDED' | 'FAILED'
+export type GroupBuyStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSING' | 'SUCCEEDED' | 'FAILED'
 
 export interface GroupBuy {
   id: number

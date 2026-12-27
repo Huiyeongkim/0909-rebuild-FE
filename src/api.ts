@@ -81,7 +81,7 @@ function parseAddress(value: unknown): Address {
 }
 
 function parseGroupBuy(value: unknown): GroupBuy {
-  const statuses: GroupBuyStatus[] = ['DRAFT', 'OPEN', 'CLOSING', 'SUCCEEDED', 'FAILED']
+  const statuses: GroupBuyStatus[] = ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSING', 'SUCCEEDED', 'FAILED']
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.productId !== 'number'
     || typeof value.productName !== 'string' || typeof value.productDescription !== 'string'
     || typeof value.category !== 'string' || typeof value.title !== 'string'
@@ -383,6 +383,10 @@ export async function updateProduct(id: number, input: ProductInput): Promise<Pr
     { method: 'PATCH', ...jsonBody(input) }, true))
 }
 
+export async function deleteProduct(id: number): Promise<void> {
+  await send(`/operator/products/${id}`, { method: 'DELETE' }, true)
+}
+
 export async function uploadProductImage(id: number, kind: ProductImage['kind'], file: File): Promise<ProductImage> {
   const form = new FormData()
   form.append('kind', kind)
@@ -427,6 +431,14 @@ export async function updateGroupBuy(id: number, input: Omit<GroupBuyInput, 'pro
 
 export async function openGroupBuy(id: number): Promise<GroupBuy> {
   return parseGroupBuy(await send(`/operator/group-buys/${id}/open`, { method: 'POST' }, true))
+}
+
+export async function scheduleGroupBuy(id: number): Promise<GroupBuy> {
+  return parseGroupBuy(await send(`/operator/group-buys/${id}/schedule`, { method: 'POST' }, true))
+}
+
+export async function deleteGroupBuy(id: number): Promise<void> {
+  await send(`/operator/group-buys/${id}`, { method: 'DELETE' }, true)
 }
 
 export async function getPointBalance(): Promise<PointBalance> {

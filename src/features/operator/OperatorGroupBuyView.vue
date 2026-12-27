@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ApiRequestError, approveOrderReturn, createGroupBuy, listOwnGroupBuys, openGroupBuy,
+import { ApiRequestError, approveOrderReturn, createGroupBuy, deleteGroupBuy, listOwnGroupBuys, scheduleGroupBuy,
   rejectOrderReturn, requestMessage, listOperatorOrders, listRefundExclusions,
   listSettlementCandidates, updateGroupBuy } from '../../api'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
@@ -12,14 +12,16 @@ const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
 const selected = computed(() => buys.value.find((item) => item.id === selectedId.value) ?? null)
 const screen = ref<'list' | 'detail' | 'form'>('list')
-const groupBuyFilter = ref<'all' | 'draft' | 'open' | 'ended'>('all')
+const groupBuyFilter = ref<'all' | 'draft' | 'scheduled' | 'open' | 'ended'>('all')
 const filteredBuys = computed(() => buys.value.filter((item) => {
   if (groupBuyFilter.value === 'draft') return item.status === 'DRAFT'
+  if (groupBuyFilter.value === 'scheduled') return item.status === 'SCHEDULED'
   if (groupBuyFilter.value === 'open') return item.status === 'OPEN' || item.status === 'CLOSING'
   if (groupBuyFilter.value === 'ended') return item.status === 'SUCCEEDED' || item.status === 'FAILED'
   return true
 }))
 const draftCount = computed(() => buys.value.filter((item) => item.status === 'DRAFT').length)
+const scheduledCount = computed(() => buys.value.filter((item) => item.status === 'SCHEDULED').length)
 const openCount = computed(() => buys.value.filter((item) => item.status === 'OPEN' || item.status === 'CLOSING').length)
 const endedCount = computed(() => buys.value.filter((item) => item.status === 'SUCCEEDED' || item.status === 'FAILED').length)
 const busy = ref(false)
@@ -57,7 +59,7 @@ function localDateTime(value: string): string {
 }
 
 function statusText(status: GroupBuy['status']): string {
-  return { DRAFT: '초안', OPEN: '모집 중', CLOSING: '마감 처리 중',
+  return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
     SUCCEEDED: '성공', FAILED: '실패' }[status]
 }
 
@@ -129,7 +131,8 @@ function newDraft() {
 }
 
 function editDraft() {
-  if (selected.value?.status !== 'DRAFT') return
+  if (!selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
+    || (selected.value.status === 'SCHEDULED' && new Date(selected.value.startsAt).getTime() <= Date.now())) return
   fillForm(selected.value)
   screen.value = 'form'
   window.scrollTo(0, 0)
@@ -309,17 +312,35 @@ async function save() {
   }
 }
 
-async function publish() {
-  if (!selected.value || !window.confirm('이 공동구매를 공개할까요? 공개 후에는 상품과 공동구매를 수정할 수 없습니다.')) return
+async function schedule() {
+  if (!selected.value || !window.confirm('설정한 시작 시각에 공동구매를 자동 공개할까요?')) return
   busy.value = true
   error.value = ''
   success.value = ''
   try {
-    const result = await openGroupBuy(selected.value.id)
+    const result = await scheduleGroupBuy(selected.value.id)
     await load()
     const latest = buys.value.find((item) => item.id === result.id)
     if (latest) choose(latest)
-    success.value = '공동구매를 공개했습니다.'
+    success.value = '공동구매 공개를 예약했습니다.'
+  } catch (cause) {
+    handleError(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function remove() {
+  if (!selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
+    || !window.confirm('이 공동구매를 삭제할까요?')) return
+  busy.value = true
+  error.value = ''
+  try {
+    await deleteGroupBuy(selected.value.id)
+    selectedId.value = null
+    await load()
+    showList()
+    success.value = '공동구매를 삭제했습니다.'
   } catch (cause) {
     handleError(cause)
   } finally {
@@ -349,6 +370,8 @@ onMounted(() => { void load() })
           :aria-pressed="groupBuyFilter === 'all'" @click="groupBuyFilter = 'all'">전체 {{ buys.length }}</button>
         <button type="button" :class="{ active: groupBuyFilter === 'draft' }"
           :aria-pressed="groupBuyFilter === 'draft'" @click="groupBuyFilter = 'draft'">초안 {{ draftCount }}</button>
+        <button type="button" :class="{ active: groupBuyFilter === 'scheduled' }"
+          :aria-pressed="groupBuyFilter === 'scheduled'" @click="groupBuyFilter = 'scheduled'">예약 {{ scheduledCount }}</button>
         <button type="button" :class="{ active: groupBuyFilter === 'open' }"
           :aria-pressed="groupBuyFilter === 'open'" @click="groupBuyFilter = 'open'">진행 중 {{ openCount }}</button>
         <button type="button" :class="{ active: groupBuyFilter === 'ended' }"
@@ -377,8 +400,8 @@ onMounted(() => { void load() })
         {{ selected ? '← 공동구매 상세' : '← 내 공동구매' }}</button>
       <div class="page-heading">
         <div>
-          <h1>{{ selected ? '초안 수정' : '새 초안 만들기' }}</h1>
-          <p class="muted">상품과 모집 조건을 입력한 뒤 초안으로 저장하세요.</p>
+          <h1>{{ selected ? '공동구매 수정' : '새 초안 만들기' }}</h1>
+          <p class="muted">시작과 마감 시각을 정하세요. 예약하면 해당 시각에 자동으로 모집합니다.</p>
         </div>
       </div>
       <p v-if="products.length === 0" class="empty-state">먼저 상품을 등록해 주세요.</p>
@@ -400,7 +423,7 @@ onMounted(() => { void load() })
         <div class="group-buy-form-field"><label for="buy-end">모집 마감</label>
           <input id="buy-end" v-model="endsAt" type="datetime-local" required /></div>
         <button class="button group-buy-form-submit" type="submit" :disabled="busy || products.length === 0">
-          {{ busy ? '저장 중...' : selected ? '초안 수정' : '초안 생성' }}</button>
+          {{ busy ? '저장 중...' : selected ? '변경 저장' : '초안 생성' }}</button>
       </form>
     </section>
 
@@ -425,12 +448,20 @@ onMounted(() => { void load() })
         결제 대기 주문을 정리한 뒤 성공 여부가 확정됩니다.</p>
       <p v-if="selected.status === 'FAILED'" class="muted">
         결제 완료 주문의 취소·포인트 복원을 처리하고 있습니다. 아래 주문 상태를 확인해 주세요.</p>
-      <div v-if="selected.status === 'DRAFT'" class="group-buy-detail-actions">
-        <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
-          @click="editDraft">초안 수정</button>
-        <button v-if="selected.status === 'DRAFT'" class="button secondary" type="button"
-          :disabled="busy" @click="publish">공동구매 공개</button>
+      <div v-if="selected.status === 'DRAFT' || selected.status === 'SCHEDULED'" class="group-buy-detail-actions">
+        <button v-if="selected.status === 'DRAFT' || new Date(selected.startsAt).getTime() > Date.now()"
+          class="button secondary" type="button" :disabled="busy" @click="editDraft">공동구매 수정</button>
+        <button v-if="selected.status === 'DRAFT'" class="button" type="button"
+          :disabled="busy || !selected.thumbnailUrl || Date.now() >= new Date(selected.endsAt).getTime()"
+          @click="schedule">자동 공개 예약</button>
+        <button class="button secondary" type="button" :disabled="busy" @click="remove">공동구매 삭제</button>
       </div>
+      <p v-if="selected.status === 'DRAFT' && !selected.thumbnailUrl" class="muted">
+        예약하려면 상품에 대표 이미지를 등록해 주세요.</p>
+      <p v-if="selected.status === 'DRAFT' && Date.now() >= new Date(selected.endsAt).getTime()"
+        class="muted">모집 마감 시각이 지났습니다. 기간을 수정한 뒤 예약해 주세요.</p>
+      <p v-if="selected.status === 'SCHEDULED'" class="muted">
+        {{ new Date(selected.startsAt).toLocaleString('ko-KR') }}에 자동 공개됩니다.</p>
       <section class="group-buy-orders-section">
         <div class="group-buy-section-heading"><h2>주문 내역</h2>
           <button class="button secondary" type="button" :disabled="loading"

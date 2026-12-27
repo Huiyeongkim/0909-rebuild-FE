@@ -58,7 +58,7 @@ async function refreshSelected() {
 }
 
 function statusText(status: GroupBuy['status']): string {
-  return { DRAFT: '초안', OPEN: '모집 중', CLOSING: '마감 처리 중',
+  return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
     SUCCEEDED: '성공', FAILED: '실패' }[status]
 }
 
