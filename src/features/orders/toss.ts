@@ -13,10 +13,10 @@ export async function openTossPayment(order: Order): Promise<void> {
   }
   const toss = await loadTossPayments(clientKey)
   const payment = toss.payment({ customerKey: crypto.randomUUID() })
-  const success = new URL(window.location.origin)
+  const success = new URL('/payment/result', window.location.origin)
   success.searchParams.set('tossResult', 'success')
   success.searchParams.set('internalOrderId', String(order.id))
-  const failure = new URL(window.location.origin)
+  const failure = new URL('/payment/result', window.location.origin)
   failure.searchParams.set('tossResult', 'fail')
   failure.searchParams.set('internalOrderId', String(order.id))
   await payment.requestPayment({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { ApiRequestError, approveOrderReturn, createGroupBuy, deleteGroupBuy, listOwnGroupBuys, scheduleGroupBuy,
   rejectOrderReturn, requestMessage, listOperatorOrders, listRefundExclusions,
   listSettlementCandidates, updateGroupBuy } from '../../api'
@@ -8,8 +8,14 @@ import { discountLabel } from './groupBuyDiscount'
 import type { GroupBuy, GroupBuyInput, OrderPage, OrderStatus, Product, SettlementCandidatePage,
   RefundExclusionPage, ShipmentStatus } from '../../types'
 
-const props = defineProps<{ products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null }>()
-const emit = defineEmits<{ 'session-expired': [] }>()
+const props = defineProps<{
+  products: Product[]; initialGroupBuyId?: number; initialOrderId?: number | null;
+  initialScreen?: 'list' | 'new' | 'edit'
+}>()
+const emit = defineEmits<{
+  'session-expired': []; 'open-group-buy': [id: number]; 'show-list': [];
+  'new-group-buy': []; 'edit-group-buy': [id: number]
+}>()
 const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
 const selected = computed(() => buys.value.find((item) => item.id === selectedId.value) ?? null)
@@ -93,7 +99,7 @@ function fillForm(item: GroupBuy) {
   endHour.value = end.hour
 }
 
-function choose(item: GroupBuy, initialOrderId: number | null = null) {
+function choose(item: GroupBuy, initialOrderId: number | null = null, navigate = true) {
   screen.value = 'detail'
   window.scrollTo(0, 0)
   selectedId.value = item.id
@@ -113,9 +119,10 @@ function choose(item: GroupBuy, initialOrderId: number | null = null) {
   orderIdFilter.value = initialOrderId === null ? '' : String(initialOrderId)
   orderStatusFilter.value = ''
   void loadOrders()
+  if (navigate) emit('open-group-buy', item.id)
 }
 
-function newDraft() {
+function newDraft(navigate = true) {
   screen.value = 'form'
   window.scrollTo(0, 0)
   selectedId.value = null
@@ -140,6 +147,7 @@ function newDraft() {
   ordersNotice.value = ''
   returnRejectId.value = null
   returnRejectReason.value = ''
+  if (navigate) emit('new-group-buy')
 }
 
 function editDraft() {
@@ -150,6 +158,17 @@ function editDraft() {
   window.scrollTo(0, 0)
   error.value = ''
   success.value = ''
+  emit('edit-group-buy', selected.value.id)
+}
+
+function editable(item: GroupBuy): boolean {
+  return item.status === 'DRAFT'
+    || (item.status === 'SCHEDULED' && new Date(item.startsAt).getTime() > Date.now())
+}
+
+function showDetail() {
+  screen.value = 'detail'
+  if (selectedId.value !== null) emit('open-group-buy', selectedId.value)
 }
 
 function showList() {
@@ -157,6 +176,7 @@ function showList() {
   window.scrollTo(0, 0)
   error.value = ''
   success.value = ''
+  emit('show-list')
 }
 
 async function loadOrders(page = 0) {
@@ -271,7 +291,14 @@ async function load() {
     buys.value = await listOwnGroupBuys()
     if (props.initialGroupBuyId && selectedId.value === null) {
       const initial = buys.value.find((item) => item.id === props.initialGroupBuyId)
-      if (initial) choose(initial, props.initialOrderId ?? null)
+      if (initial) {
+        choose(initial, props.initialOrderId ?? null, false)
+        if (props.initialScreen === 'edit') {
+          if (editable(initial)) screen.value = 'form'
+          else emit('open-group-buy', initial.id)
+        }
+      }
+      else error.value = '공동구매를 찾을 수 없습니다.'
     }
   } catch (cause) {
     handleError(cause)
@@ -365,7 +392,35 @@ async function remove() {
   }
 }
 
-onMounted(() => { void load() })
+onMounted(() => {
+  if (props.initialScreen === 'new') newDraft(false)
+  void load()
+})
+
+watch([() => props.initialGroupBuyId, () => props.initialScreen], ([id, nextScreen]) => {
+  if (nextScreen === 'new') {
+    if (screen.value !== 'form' || selectedId.value !== null) newDraft(false)
+    return
+  }
+  if (!id) {
+    screen.value = 'list'
+    return
+  }
+  if (selectedId.value === id) {
+    screen.value = nextScreen === 'edit' && selected.value && editable(selected.value) ? 'form' : 'detail'
+    if (nextScreen === 'edit' && screen.value !== 'form') emit('open-group-buy', id)
+    return
+  }
+  const item = buys.value.find((buy) => buy.id === id)
+  if (item) {
+    choose(item, props.initialOrderId ?? null, false)
+    if (nextScreen === 'edit') {
+      if (editable(item)) screen.value = 'form'
+      else emit('open-group-buy', id)
+    }
+  }
+  else if (!loading.value) error.value = '공동구매를 찾을 수 없습니다.'
+})
 </script>
 
 <template>
@@ -378,7 +433,7 @@ onMounted(() => { void load() })
           <h1>내 공동구매</h1>
           <p class="muted">모집 상태와 주문 현황을 한눈에 확인하세요.</p>
         </div>
-        <button class="button" type="button" @click="newDraft">+ 새 공동구매 만들기</button>
+        <button class="button" type="button" @click="newDraft()">+ 새 공동구매 만들기</button>
       </div>
       <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
       <div class="group-buy-list-title"><h2>등록한 공동구매</h2><span>{{ buys.length }}건</span></div>
@@ -413,7 +468,7 @@ onMounted(() => { void load() })
     </section>
 
     <section v-if="screen === 'form'">
-      <button class="catalog-back" type="button" @click="selected ? screen = 'detail' : showList()">
+      <button class="catalog-back" type="button" @click="selected ? showDetail() : showList()">
         {{ selected ? '← 공동구매 상세' : '← 내 공동구매' }}</button>
       <div class="page-heading">
         <div>
@@ -481,7 +536,7 @@ onMounted(() => { void load() })
     </section>
 
     <template v-if="screen === 'detail' && selected">
-      <button class="catalog-back" type="button" @click="showList">← 내 공동구매</button>
+      <button class="catalog-back" type="button" @click="showList()">← 내 공동구매</button>
       <div class="page-heading group-buy-detail-heading">
         <div>
           <h1>{{ selected.title }}</h1>
