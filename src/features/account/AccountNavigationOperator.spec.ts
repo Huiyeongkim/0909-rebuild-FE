@@ -12,6 +12,7 @@ it('운영자에게 마이페이지와 판매 관리 메뉴를 함께 보여준�
   expect(html).toContain('포인트')
   expect(html).toContain('배송지')
   expect(html).toContain('판매 관리')
+  expect(html.indexOf('판매 관리')).toBeLessThan(html.indexOf('마이페이지'))
   expect(html).toContain('상품 관리')
   expect(html).toContain('내 공동구매')
   expect(html).toMatch(/aria-current="page"[^>]*>\s*운영 알림<span> \(2\)<\/span><\/button>/)

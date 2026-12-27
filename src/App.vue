@@ -194,10 +194,10 @@ function showOrders() {
       <button class="brand" type="button" @click="showCatalog">공구공구</button>
       <nav class="header-actions" aria-label="주 메뉴">
         <button class="header-link" type="button" @click="showCatalog">공동구매</button>
-        <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="showMyPage">마이페이지</button>
         <button v-if="sessionKind === 'operator'" class="header-link" type="button" @click="showSalesHome">
-          판매 관리<span v-if="unreadNotifications"> ({{ unreadNotifications }})</span>
+          판매 관리
         </button>
+        <button v-if="sessionKind !== 'guest'" class="header-link" type="button" @click="showMyPage">마이페이지</button>
         <button v-if="sessionKind === 'admin'" class="header-link" type="button" @click="view = 'admin'">관리자</button>
         <button v-if="sessionKind === 'guest'" class="header-demo" type="button"
           :disabled="demoBusy !== null || loginBusy" @click="signInDemo('MEMBER')">
@@ -241,7 +241,7 @@ function showOrders() {
             @logout="signOut" @session-expired="loadSession"
             @application-updated="memberApplication = $event" />
           <ProductDashboard v-else-if="view === 'operator'" :initial-products="products"
-            @logout="signOut" @session-expired="loadSession"
+            @session-expired="loadSession" @open-group-buy="openNotificationOrders($event, null)"
             @products-updated="products = $event" />
         </div>
       </div>

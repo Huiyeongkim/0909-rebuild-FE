@@ -217,6 +217,35 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .group-buy-form-field label { font-size: .88rem; font-weight: 700; }
 .group-buy-form-field input, .group-buy-form-field select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 2px; background: #fff; color: var(--ink); }
 .group-buy-form-submit { grid-column: 1 / -1; justify-self: start; margin-top: 10px; }
+.group-buy-time-section { grid-column: 1 / -1; margin-top: 14px; padding-top: 25px; border-top: 1px solid var(--ink); }
+.group-buy-time-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.group-buy-time-heading h2 { margin: 0; }
+.group-buy-time-heading span, .group-buy-time-hint { color: var(--muted); font-size: .82rem; }
+.group-buy-time-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.group-buy-time-label { font-size: .88rem; font-weight: 700; }
+.group-buy-time-inputs { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 8px; }
+.group-buy-time-hint { margin: 12px 0 0; }
+.group-buy-time-preview { margin: 17px 0 0; padding: 14px 16px; background: #f7f7f7; font-size: .88rem; line-height: 1.5; }
+.product-list-heading { margin-bottom: 0; }
+.product-list-heading .button { flex: none; }
+.product-table-head, .product-management-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px 145px 14px; align-items: center; gap: 12px; padding: 14px; }
+.product-table-head { border-bottom: 1px solid var(--ink); color: var(--muted); font-size: .78rem; font-weight: 700; }
+.product-management-list, .product-related-list { margin: 0; padding: 0; list-style: none; }
+.product-management-row { width: 100%; min-height: 72px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: var(--ink); text-align: left; }
+.product-management-row:hover, .product-related-list button:hover { background: #fafafa; }
+.product-management-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-management-row span { color: #555; font-size: .84rem; }
+.product-edit-form { max-width: 700px; }
+.product-detail-heading { margin-bottom: 18px; }
+.product-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.product-detail-section { margin-top: 42px; }
+.product-section-heading { display: flex; align-items: baseline; gap: 10px; padding-bottom: 16px; border-bottom: 1px solid var(--ink); }
+.product-section-heading h2 { margin: 0; }
+.product-section-heading span { color: var(--muted); font-size: .84rem; }
+.product-related-list button { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) 90px 205px 14px; align-items: center; gap: 12px; padding: 18px 12px; border: 0; border-bottom: 1px solid var(--line); background: #fff; color: var(--ink); text-align: left; }
+.product-related-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-related-list span:not(.status-badge) { color: #555; font-size: .84rem; }
+.product-description { white-space: pre-wrap; line-height: 1.7; }
 
 @media (max-width: 900px) {
   .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -247,6 +276,16 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
   .group-buy-order-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 18px 0; }
   .group-buy-order-extra, .group-buy-order-review { padding-right: 0; padding-left: 0; }
   .group-buy-info dl, .group-buy-form { grid-template-columns: 1fr; }
+  .group-buy-time-grid { grid-template-columns: 1fr; gap: 16px; }
+  .product-table-head { display: none; }
+  .product-management-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .product-management-row strong { grid-column: 1; }
+  .product-management-row span { grid-column: 1; }
+  .product-management-row .group-buy-row-arrow { grid-column: 2; grid-row: 1 / 4; }
+  .product-related-list button { grid-template-columns: minmax(0, 1fr) auto; }
+  .product-related-list strong, .product-related-list span:not(.status-badge) { grid-column: 1; }
+  .product-related-list .status-badge { grid-column: 2; grid-row: 1; }
+  .product-related-list .group-buy-row-arrow { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 650px) {
   .site-header { align-items: flex-start; flex-direction: column; gap: 5px; padding: 13px 16px; }

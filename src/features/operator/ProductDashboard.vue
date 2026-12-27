@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { ApiRequestError, createProduct, deleteProductImage, getProduct, listProducts, productImageUrl,
+import { computed, onMounted, ref } from 'vue'
+import { ApiRequestError, createProduct, deleteProduct, deleteProductImage, getProduct, listOwnGroupBuys, listProducts, productImageUrl,
   requestMessage, updateProduct, uploadProductImage } from '../../api'
-import type { Product, ProductImage, ProductInput } from '../../types'
+import type { GroupBuy, Product, ProductImage, ProductInput } from '../../types'
 
 const props = defineProps<{ initialProducts: Product[] }>()
-const emit = defineEmits<{ logout: []; 'session-expired': []; 'products-updated': [products: Product[]] }>()
+const emit = defineEmits<{ 'session-expired': []; 'products-updated': [products: Product[]];
+  'open-group-buy': [id: number] }>()
 
 const products = ref<Product[]>(props.initialProducts)
-const selectedId = ref<number | null>(props.initialProducts[0]?.id ?? null)
+const buys = ref<GroupBuy[]>([])
+const screen = ref<'list' | 'create' | 'detail' | 'edit'>('list')
+const selectedId = ref<number | null>(null)
 const selected = computed(() => products.value.find((product) => product.id === selectedId.value) ?? null)
+const relatedBuys = computed(() => buys.value.filter((buy) => buy.productId === selectedId.value))
+const hasPublishedBuy = computed(() => relatedBuys.value.some((buy) =>
+  ['OPEN', 'CLOSING', 'SUCCEEDED', 'FAILED'].includes(buy.status)))
+const hasUnfinishedBuy = computed(() => relatedBuys.value.some((buy) =>
+  ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSING'].includes(buy.status)))
+const canDelete = computed(() => !!selected.value && buysLoaded.value && !hasUnfinishedBuy.value)
+const canEdit = computed(() => !!selected.value && buysLoaded.value && !hasPublishedBuy.value)
 const busy = ref(false)
 const detailsLoading = ref(false)
+const buysLoading = ref(true)
+const buysLoaded = ref(false)
 const error = ref('')
 const success = ref('')
 
@@ -32,7 +44,30 @@ function setSelected(product: Product) {
   editCategory.value = product.category
   error.value = ''
   success.value = ''
+  screen.value = 'detail'
+  window.scrollTo(0, 0)
 }
+
+function statusText(status: GroupBuy['status']): string {
+  return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
+    SUCCEEDED: '성공', FAILED: '실패' }[status]
+}
+
+async function loadBuys() {
+  buysLoading.value = true
+  try {
+    buys.value = await listOwnGroupBuys()
+    buysLoaded.value = true
+  } catch (cause) {
+    buysLoaded.value = false
+    if (cause instanceof ApiRequestError && cause.status === 401) emit('session-expired')
+    else error.value = requestMessage(cause)
+  } finally {
+    buysLoading.value = false
+  }
+}
+
+onMounted(() => { void loadBuys() })
 
 async function selectProduct(product: Product) {
   if (busy.value || detailsLoading.value) return
@@ -42,6 +77,7 @@ async function selectProduct(product: Product) {
     const latest = await getProduct(product.id)
     products.value = products.value.map((item) => item.id === latest.id ? latest : item)
     setSelected(latest)
+    if (!buysLoaded.value) await loadBuys()
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) {
       emit('session-expired')
@@ -55,11 +91,30 @@ async function selectProduct(product: Product) {
 
 async function refresh(selectedProductId: number | null = selectedId.value) {
   products.value = await listProducts()
+  buys.value = await listOwnGroupBuys()
+  buysLoaded.value = true
   emit('products-updated', products.value)
   const next = products.value.find((product) => product.id === selectedProductId)
   if (next) {
     setSelected(next)
+  } else {
+    selectedId.value = null
+    screen.value = 'list'
   }
+}
+
+function showList() {
+  screen.value = 'list'
+  error.value = ''
+  success.value = ''
+  window.scrollTo(0, 0)
+}
+
+function showCreate() {
+  screen.value = 'create'
+  error.value = ''
+  success.value = ''
+  window.scrollTo(0, 0)
 }
 
 function validInput(name: string, description: string, category: string): ProductInput | null {
@@ -103,14 +158,28 @@ async function create() {
 }
 
 async function save() {
-  if (!selected.value) return
+  if (!selected.value || !canEdit.value) return
   const input = validInput(editName.value, editDescription.value, editCategory.value)
   if (!input) return
   const id = selected.value.id
   await perform(async () => {
     await updateProduct(id, input)
     await refresh(id)
+    screen.value = 'detail'
   }, '상품 정보를 수정했습니다.')
+}
+
+async function removeProduct() {
+  if (!selected.value || !canDelete.value) return
+  const id = selected.value.id
+  const message = relatedBuys.value.length === 0
+    ? '이 상품을 영구 삭제할까요?' : '이 상품을 판매 목록에서 보관할까요? 종료된 공동구매 이력은 유지됩니다.'
+  if (!window.confirm(message)) return
+  const wasLinked = relatedBuys.value.length > 0
+  await perform(async () => {
+    await deleteProduct(id)
+    await refresh(null)
+  }, wasLinked ? '상품을 보관했습니다.' : '상품을 삭제했습니다.')
 }
 
 function onFileChange(event: Event) {
@@ -118,7 +187,7 @@ function onFileChange(event: Event) {
 }
 
 async function upload() {
-  if (!selected.value || !imageFile.value) {
+  if (!selected.value || !canEdit.value || !imageFile.value) {
     error.value = '이미지 파일을 선택해 주세요.'
     return
   }
@@ -137,7 +206,7 @@ async function upload() {
 }
 
 async function removeImage(url: string) {
-  if (!selected.value) return
+  if (!selected.value || !canEdit.value) return
   const match = url.match(/\/(\d+)$/)
   if (!match || !window.confirm('이미지를 삭제할까요?')) return
   const id = selected.value.id
@@ -149,72 +218,109 @@ async function removeImage(url: string) {
 </script>
 
 <template>
-  <div class="dashboard">
-    <div class="page-heading">
-      <div>
-        <p class="eyebrow">운영자 공간</p>
-        <h1>내 상품</h1>
-        <p class="muted">공동구매를 열기 전에 상품과 이미지를 준비하세요.</p>
-      </div>
-      <button class="button secondary" type="button" @click="emit('logout')">로그아웃</button>
-    </div>
-
+  <div class="dashboard product-dashboard">
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
     <p v-if="busy" class="muted" aria-live="polite">처리 중입니다.</p>
-    <p v-if="detailsLoading" class="muted" aria-live="polite">상품 상세를 불러오는 중입니다.</p>
 
-    <div class="dashboard-grid">
-      <section class="panel">
-        <h2>상품 등록</h2>
-        <form class="form-stack" @submit.prevent="create">
-          <label for="new-name">이름</label>
-          <input id="new-name" v-model="newName" maxlength="120" required placeholder="상품 이름" />
-          <label for="new-category">카테고리</label>
-          <input id="new-category" v-model="newCategory" maxlength="60" required placeholder="예: 생활" />
-          <label for="new-description">설명</label>
-          <textarea id="new-description" v-model="newDescription" maxlength="2000" rows="4"
-            required placeholder="상품을 소개해 주세요."></textarea>
-          <button class="button" type="submit" :disabled="busy">상품 등록</button>
-        </form>
-
-        <div class="list-heading">
-          <h2>등록한 상품</h2>
-          <span>{{ products.length }}개</span>
+    <section v-if="screen === 'list'">
+      <div class="page-heading product-list-heading">
+        <div>
+          <p class="eyebrow">판매 관리</p>
+          <h1>상품 관리</h1>
+          <p class="muted">상품과 연결된 공동구매를 확인하고 관리하세요.</p>
         </div>
-        <p v-if="products.length === 0" class="empty-state">등록한 상품이 없습니다.</p>
-        <ul v-else class="product-list">
-          <li v-for="product in products" :key="product.id">
-            <button type="button" class="product-item" :disabled="busy || detailsLoading"
-              :class="{ active: product.id === selectedId }"
-              @click="selectProduct(product)">
-              <span class="product-name">{{ product.name }}</span>
-              <span class="product-category">{{ product.category }}</span>
-            </button>
-          </li>
-        </ul>
-      </section>
+        <button class="button" type="button" @click="showCreate">+ 상품 등록</button>
+      </div>
+      <div class="group-buy-list-title"><h2>내 상품</h2><span>{{ products.length }}개</span></div>
+      <p v-if="buysLoading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
+      <div class="product-table-head" aria-hidden="true">
+        <span>상품</span><span>카테고리</span><span>연결된 공동구매</span><span></span>
+      </div>
+      <p v-if="products.length === 0" class="empty-state">등록한 상품이 없습니다.</p>
+      <ul v-else class="product-management-list">
+        <li v-for="product in products" :key="product.id">
+          <button class="product-management-row" type="button" :disabled="busy || detailsLoading"
+            @click="selectProduct(product)">
+            <strong>{{ product.name }}</strong>
+            <span>{{ product.category }}</span>
+            <span>{{ buys.filter((buy) => buy.productId === product.id).length }}건</span>
+            <span class="group-buy-row-arrow" aria-hidden="true">›</span>
+          </button>
+        </li>
+      </ul>
+    </section>
 
-      <section class="panel details-panel">
-        <template v-if="selected">
-          <div class="list-heading">
-            <h2>상품 정보</h2>
-            <span>#{{ selected.id }}</span>
+    <section v-else-if="screen === 'create'">
+      <button class="catalog-back" type="button" @click="showList">← 상품 관리</button>
+      <div class="page-heading"><div><h1>상품 등록</h1>
+        <p class="muted">상품 정보를 등록한 뒤 이미지와 공동구매를 추가할 수 있습니다.</p></div></div>
+      <form class="form-stack product-edit-form" @submit.prevent="create">
+        <label for="new-name">이름</label>
+        <input id="new-name" v-model="newName" maxlength="120" required placeholder="상품 이름" />
+        <label for="new-category">카테고리</label>
+        <input id="new-category" v-model="newCategory" maxlength="60" required placeholder="예: 생활" />
+        <label for="new-description">설명</label>
+        <textarea id="new-description" v-model="newDescription" maxlength="2000" rows="4"
+          required placeholder="상품을 소개해 주세요."></textarea>
+        <button class="button" type="submit" :disabled="busy">상품 등록</button>
+      </form>
+    </section>
+
+    <section v-else-if="selected">
+      <button class="catalog-back" type="button" @click="screen === 'edit' ? screen = 'detail' : showList()">
+        {{ screen === 'edit' ? '← 상품 상세' : '← 상품 관리' }}</button>
+      <template v-if="screen === 'edit'">
+        <div class="page-heading"><div><h1>상품 수정</h1>
+          <p class="muted">공동구매 공개 전까지 상품 정보를 변경할 수 있습니다.</p></div></div>
+        <form class="form-stack product-edit-form" @submit.prevent="save">
+          <label for="edit-name">이름</label>
+          <input id="edit-name" v-model="editName" maxlength="120" required />
+          <label for="edit-category">카테고리</label>
+          <input id="edit-category" v-model="editCategory" maxlength="60" required />
+          <label for="edit-description">설명</label>
+          <textarea id="edit-description" v-model="editDescription" maxlength="2000" rows="4" required></textarea>
+          <button class="button" type="submit" :disabled="busy || !canEdit">변경 저장</button>
+        </form>
+      </template>
+
+      <template v-else>
+        <div class="page-heading product-detail-heading">
+          <div><p class="eyebrow">{{ selected.category }}</p><h1>{{ selected.name }}</h1>
+            <p class="muted">상품 #{{ selected.id }}</p></div>
+          <div class="product-actions">
+            <button v-if="canEdit" class="button secondary" type="button" :disabled="busy"
+              @click="screen = 'edit'">상품 수정</button>
+            <button v-if="canDelete" class="button secondary" type="button" :disabled="busy"
+              @click="removeProduct">{{ relatedBuys.length ? '상품 보관' : '상품 삭제' }}</button>
           </div>
-          <form class="form-stack" @submit.prevent="save">
-            <label for="edit-name">이름</label>
-            <input id="edit-name" v-model="editName" maxlength="120" required />
-            <label for="edit-category">카테고리</label>
-            <input id="edit-category" v-model="editCategory" maxlength="60" required />
-            <label for="edit-description">설명</label>
-            <textarea id="edit-description" v-model="editDescription" maxlength="2000" rows="4" required></textarea>
-            <button class="button secondary" type="submit" :disabled="busy">정보 저장</button>
-          </form>
-
-          <div class="section-divider"></div>
-          <h2>이미지</h2>
-          <p class="muted">JPEG·PNG·WebP, 파일당 최대 5MB. 대표 이미지는 1개만 등록할 수 있습니다.</p>
-          <form class="form-stack image-form" @submit.prevent="upload">
+        </div>
+        <p v-if="hasUnfinishedBuy" class="muted">초안·예약·진행 중인 공동구매를 먼저 정리해야 상품을 삭제할 수 있습니다.</p>
+        <p v-if="hasPublishedBuy" class="muted">공개된 공동구매가 있어 상품 정보와 이미지는 수정할 수 없습니다.</p>
+        <section class="product-detail-section">
+          <div class="product-section-heading"><h2>연결된 공동구매</h2><span>{{ relatedBuys.length }}건</span></div>
+          <p v-if="buysLoading" class="muted">공동구매를 불러오는 중입니다.</p>
+          <p v-else-if="relatedBuys.length === 0" class="empty-state">연결된 공동구매가 없습니다.</p>
+          <ul v-else class="product-related-list">
+            <li v-for="buy in relatedBuys" :key="buy.id">
+              <button type="button" @click="emit('open-group-buy', buy.id)">
+                <strong>{{ buy.title }}</strong>
+                <span class="status-badge">{{ statusText(buy.status) }}</span>
+                <span>{{ new Date(buy.startsAt).toLocaleDateString('ko-KR') }} ~
+                  {{ new Date(buy.endsAt).toLocaleDateString('ko-KR') }}</span>
+                <span class="group-buy-row-arrow" aria-hidden="true">›</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+        <section class="product-detail-section">
+          <div class="product-section-heading"><h2>상품 정보</h2></div>
+          <p class="product-description">{{ selected.description }}</p>
+        </section>
+        <section class="product-detail-section">
+          <div class="product-section-heading"><h2>이미지</h2></div>
+          <p v-if="canEdit" class="muted">JPEG·PNG·WebP, 파일당 최대 5MB. 대표 이미지는 1개만 등록할 수 있습니다.</p>
+          <form v-if="canEdit" class="form-stack image-form" @submit.prevent="upload">
             <label for="image-kind">이미지 용도</label>
             <select id="image-kind" v-model="imageKind">
               <option value="THUMBNAIL">대표 이미지</option>
@@ -225,28 +331,25 @@ async function removeImage(url: string) {
               @change="onFileChange" />
             <button class="button secondary" type="submit" :disabled="busy">이미지 추가</button>
           </form>
-
           <div class="image-grid">
             <div v-if="selected.thumbnailUrl" class="image-card">
-              <img :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.name} 대표 이미지`" />
+              <img :src="productImageUrl(selected.thumbnailUrl)" :alt="selected.name + ' 대표 이미지'" />
               <div><span>대표 이미지</span>
-                <button type="button" class="text-button" :disabled="busy"
-                  @click="removeImage(selected.thumbnailUrl)">삭제</button>
-              </div>
+                <button v-if="canEdit && !relatedBuys.some((buy) => buy.status === 'SCHEDULED')"
+                  type="button" class="text-button" :disabled="busy"
+                  @click="removeImage(selected.thumbnailUrl)">삭제</button></div>
             </div>
             <div v-for="(url, index) in selected.detailImageUrls" :key="url" class="image-card">
-              <img :src="productImageUrl(url)" :alt="`${selected.name} 상세 이미지 ${index + 1}`" />
+              <img :src="productImageUrl(url)" :alt="selected.name + ' 상세 이미지 ' + (index + 1)" />
               <div><span>상세 이미지 {{ index + 1 }}</span>
-                <button type="button" class="text-button" :disabled="busy" @click="removeImage(url)">삭제</button>
-              </div>
+                <button v-if="canEdit" type="button" class="text-button" :disabled="busy"
+                  @click="removeImage(url)">삭제</button></div>
             </div>
           </div>
-          <p v-if="!selected.thumbnailUrl && selected.detailImageUrls.length === 0" class="empty-state">
-            등록된 이미지가 없습니다.
-          </p>
-        </template>
-        <p v-else class="empty-state">왼쪽에서 상품을 선택하거나 새 상품을 등록해 주세요.</p>
-      </section>
-    </div>
+          <p v-if="!selected.thumbnailUrl && selected.detailImageUrls.length === 0"
+            class="empty-state">등록된 이미지가 없습니다.</p>
+        </section>
+      </template>
+    </section>
   </div>
 </template>
