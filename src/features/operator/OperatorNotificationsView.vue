@@ -6,7 +6,7 @@ import type { NotificationPage, OperatorNotification } from '../../types'
 const emit = defineEmits<{
   'session-expired': []
   'unread-changed': [count: number]
-  'open-orders': [groupBuyId: number, orderId: number | null]
+  'open-orders': [groupBuyId: number | null, orderId: number | null]
 }>()
 const page = ref<NotificationPage | null>(null)
 const loading = ref(true)
@@ -78,7 +78,7 @@ onMounted(() => { void load() })
             {{ notification.readAt ? '읽음' : '새 알림' }}
           </span>
           <h2>{{ description(notification) }}</h2>
-          <p class="muted">공동구매 #{{ notification.groupBuyId }} ·
+          <p class="muted">{{ notification.groupBuyId === null ? '일반 상품 #' + notification.productId : '공동구매 #' + notification.groupBuyId }} ·
             {{ new Date(notification.createdAt).toLocaleString('ko-KR') }}</p>
         </div>
         <div class="notification-actions">
@@ -86,7 +86,7 @@ onMounted(() => { void load() })
             :disabled="readingId !== null" @click="markRead(notification)">읽음 처리</button>
           <button class="button secondary" type="button"
             @click="emit('open-orders', notification.groupBuyId, notification.orderId)">
-            공동구매 주문 보기
+            주문 보기
           </button>
         </div>
       </li>

@@ -14,6 +14,7 @@ const page = ref<GroupBuyPage | null>(null)
 const selected = ref<GroupBuy | null>(null)
 const loading = ref(false)
 const error = ref('')
+const purchaseCompleted = ref(false)
 const failedImageIds = ref(new Set<number>())
 
 function markImageFailed(id: number) {
@@ -39,6 +40,7 @@ function submitSearch() {
 }
 
 async function select(id: number) {
+  purchaseCompleted.value = false
   loading.value = true
   error.value = ''
   selected.value = null
@@ -59,6 +61,11 @@ async function refreshSelected() {
   } catch (cause) {
     error.value = requestMessage(cause)
   }
+}
+
+async function onPaid() {
+  purchaseCompleted.value = true
+  await refreshSelected()
 }
 
 function statusText(status: GroupBuy['status']): string {
@@ -117,6 +124,9 @@ watch(() => props.groupBuyId, (id) => {
           <p class="catalog-price">{{ selected.unitPrice.toLocaleString() }}원</p>
           <p>{{ selected.productDescription }}</p>
           <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개 · 최대 {{ selected.maxQuantity }}개</p>
+          <p v-if="selected.status === 'OPEN' && selected.availableQuantity !== undefined">
+            {{ selected.availableQuantity === 0 ? '현재 구매 가능한 수량이 없습니다.' : `현재 구매 가능 ${selected.availableQuantity}개` }}
+          </p>
           <p v-if="selected.finalPaidQuantity !== null">
             성립 판정 당시 {{ selected.finalPaidQuantity }}개 · {{ statusText(selected.status) }}
           </p>
@@ -130,10 +140,13 @@ watch(() => props.groupBuyId, (id) => {
             :src="productImageUrl(url)" :alt="`${selected.productName} 상세 이미지 ${index + 1}`" />
         </div>
       </article>
-      <CheckoutPanel v-if="canPurchase && selected.status === 'OPEN'
+      <p v-if="purchaseCompleted && selected.availableQuantity === 0" class="notice success" role="status">
+        결제가 완료되었습니다. 내 주문에서 주문 내역을 확인할 수 있습니다.
+      </p>
+      <CheckoutPanel v-if="canPurchase && selected.status === 'OPEN' && selected.availableQuantity !== 0
         && Date.now() < new Date(selected.endsAt).getTime()" :key="selected.id"
-        :group-buy="selected" @paid="refreshSelected" @session-expired="emit('session-expired')" />
-      <div v-else-if="!canPurchase && selected.status === 'OPEN'" class="catalog-login-hint">
+        :group-buy="selected" @paid="onPaid" @session-expired="emit('session-expired')" />
+      <div v-else-if="!canPurchase && selected.status === 'OPEN' && selected.availableQuantity !== 0" class="catalog-login-hint">
         <p>참여하려면 로그인이 필요합니다.</p>
         <button class="button" type="button" @click="emit('login-required')">로그인</button>
       </div>

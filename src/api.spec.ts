@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ApiRequestError, applyForOperator, approveOperatorApplication, approveOrderReturn, cancelOrder, createAddress, createProduct,
+import { ApiRequestError, createDirectOrder, getPublicProduct, configureProductInventory, configureProductSale, applyForOperator, approveOperatorApplication, approveOrderReturn, cancelOrder, createAddress, createProduct,
   confirmTossPayment, createGroupBuy, createOrder, deleteAddress, getGroupBuy, getOrder,
   getMyOperatorApplication, getPointBalance, getProduct, listAddresses, listMyOperatorApplications,
   listMyOrders, listOperatorApplications, listOperatorNotifications, listOperatorOrders, listOrderRecoveries,
@@ -468,4 +468,86 @@ it('잘못된 운영자 알림 응답을 거부한다', async () => {
     content: [{ id: 1, type: 'UNKNOWN' }], totalElements: 1, totalPages: 1, number: 0,
   }, unreadCount: 1 }), { status: 200 })))
   await expect(listOperatorNotifications()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('일반 주문은 공구 없이 생성하고 공통 주문 조회로 검증한다', async () => {
+  const order = { id: 10, groupBuyId: null, productId: 5, orderType: 'DIRECT', productName: '컵', productThumbnailUrl: null,
+    unitPrice: 10000, quantity: 1, totalPrice: 10000, pointAmount: 3000, tossAmount: 7000,
+    tossOrderId: 'gonggu-order-10', status: 'PAYMENT_PENDING', paymentStatus: 'PENDING',
+    paymentExpiresAt: '2026-12-24T00:10:00Z', cancellable: true, shipmentStatus: null,
+    deliveredAt: null, returnable: false, returnStatus: null, returnReason: null,
+    returnRejectionReason: null, returnRequestedAt: null,
+    cancellationReason: null, cancellationRequestedAt: null, cancellationCompletedAt: null,
+    refundPolicyId: null, refundPointAmount: null, refundTossAmount: null,
+    nextShipmentTransitionAt: null, shippingAddress: { recipientName: '구매자', phone: '01012345678',
+      postalCode: '12345', addressLine1: '서울시', addressLine2: null },
+    createdAt: '2026-12-24T00:00:00Z', updatedAt: '2026-12-24T00:00:00Z' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'direct-csrf' })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(order), { status: 201 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(order)))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...order, groupBuyId: 7 })))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await createDirectOrder(5, { quantity: 1, pointAmount: 3000, addressId: 2 }, 'direct-order-key')).toMatchObject({ orderType: 'DIRECT', groupBuyId: null })
+  const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit]
+  expect(url).toBe('/api/products/5/orders')
+  expect(new Headers(options.headers).get('X-Idempotency-Key')).toBe('direct-order-key')
+  expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('direct-csrf')
+  expect(await getOrder(10)).toMatchObject({ productId: 5 })
+  await expect(getOrder(10)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('일반 판매 설정과 공개 상품의 재고 응답을 검증한다', async () => {
+  const product = { id: 5, name: '컵', description: '설명', category: '생활', regularPrice: 15000,
+    thumbnailUrl: '/products/5/images/1', detailImageUrls: [], createdAt: '2026-12-28T00:00:00Z',
+    updatedAt: '2026-12-28T00:00:00Z', salePrice: 10000, saleEnabled: true, stockQuantity: 5,
+    reservedQuantity: 1, salePublishedAt: '2026-12-28T00:00:00Z' }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'sale-csrf' })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(product)))
+    .mockResolvedValueOnce(new Response(JSON.stringify(product)))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...product, reservedQuantity: 6 })))
+  vi.stubGlobal('fetch', fetchMock)
+  await configureProductSale(5, { salePrice: 10000, saleEnabled: true })
+  expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/operator/products/5/sale')
+  expect(JSON.parse((fetchMock.mock.calls[1]?.[1] as RequestInit).body as string)).toEqual({ salePrice: 10000, saleEnabled: true })
+  expect(await getPublicProduct(5)).toEqual(product)
+  await expect(getPublicProduct(5)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
+
+it('일반 주문 정산 조회는 공구 경로를 사용하지 않는다', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ content: [], totalElements: 0, totalPages: 0, number: 0 }))))
+  await listSettlementCandidates(null)
+  expect(fetch).toHaveBeenCalledWith('/api/operator/direct-orders/settlement-candidates?page=0', expect.anything())
+})
+
+it('일반 판매가 없는 상품도 CSRF를 포함해 공통 재고만 변경한다', async () => {
+  const product = { id: 5, name: '컵', description: '설명', category: '생활', regularPrice: 15000,
+    thumbnailUrl: null, detailImageUrls: [], createdAt: '2026-12-28T00:00:00Z',
+    updatedAt: '2026-12-28T00:00:00Z', salePrice: null, saleEnabled: false, stockQuantity: 5,
+    reservedQuantity: 2, salePublishedAt: null }
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ token: 'inventory-csrf' })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(product)))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await configureProductInventory(5, 5)).toEqual(product)
+  const [url, options] = fetchMock.mock.calls[1] as [string, RequestInit]
+  expect(url).toBe('/api/operator/products/5/inventory')
+  expect(JSON.parse(options.body as string)).toEqual({ stockQuantity: 5 })
+  expect(new Headers(options.headers).get('X-CSRF-TOKEN')).toBe('inventory-csrf')
+})
+
+it('공구의 구매 가능 수량은 0을 허용하고 음수·소수는 거절한다', async () => {
+  const buy = { id: 7, productId: 2, productName: '컵', productDescription: '설명', category: '생활',
+    title: '공구', unitPrice: 1000, targetQuantity: 2, maxQuantity: 5, paidQuantity: 0,
+    availableQuantity: 0, finalPaidQuantity: null, startsAt: '2026-12-28T00:00:00Z',
+    endsAt: '2026-12-29T00:00:00Z', status: 'OPEN', thumbnailUrl: null, detailImageUrls: [],
+    createdAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z' }
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(buy)))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...buy, availableQuantity: -1 })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ ...buy, availableQuantity: 0.5 }))))
+  expect(await getGroupBuy(7)).toMatchObject({ availableQuantity: 0 })
+  await expect(getGroupBuy(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  await expect(getGroupBuy(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
