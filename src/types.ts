@@ -1,9 +1,27 @@
+export interface ProductSaleInput {
+  salePrice: number
+  stockQuantity: number
+  saleEnabled: boolean
+}
+
+export interface ProductPage {
+  content: Product[]
+  totalElements: number
+  totalPages: number
+  number: number
+}
+
 export interface Product {
   id: number
   name: string
   description: string
   category: string
   regularPrice: number | null
+  salePrice?: number | null
+  saleEnabled?: boolean
+  stockQuantity?: number
+  reservedQuantity?: number
+  salePublishedAt?: string | null
   thumbnailUrl: string | null
   detailImageUrls: string[]
   createdAt: string
@@ -131,7 +149,9 @@ export type CancellationReason = 'CUSTOMER_REQUEST' | 'GROUP_BUY_FAILED' | 'RETU
 
 export interface SettlementCandidate {
   orderId: number
-  groupBuyId: number
+  groupBuyId: number | null
+  productId?: number
+  orderType?: 'DIRECT' | 'GROUP_BUY'
   deliveredAt: string
   grossOrderAmount: number
   pointAmount: number
@@ -150,7 +170,9 @@ export interface SettlementCandidatePage {
 
 export interface RefundExclusion {
   orderId: number
-  groupBuyId: number
+  groupBuyId: number | null
+  productId?: number
+  orderType?: 'DIRECT' | 'GROUP_BUY'
   cancellationReason: CancellationReason
   cancellationCompletedAt: string
   refundPointAmount: number
@@ -167,7 +189,9 @@ export interface RefundExclusionPage {
 
 export interface OrderRecovery {
   orderId: number
-  groupBuyId: number
+  groupBuyId: number | null
+  productId?: number
+  orderType?: 'DIRECT' | 'GROUP_BUY'
   status: 'PAYMENT_PENDING' | 'CANCEL_REQUESTED'
   returnStatus: OrderReturnStatus | null
   paymentExpiresAt: string
@@ -195,7 +219,9 @@ export interface ShippingAddress {
 
 export interface Order {
   id: number
-  groupBuyId: number
+  groupBuyId: number | null
+  productId?: number
+  orderType?: 'DIRECT' | 'GROUP_BUY'
   productName: string
   productThumbnailUrl: string | null
   unitPrice: number
@@ -238,7 +264,9 @@ export type NotificationType = 'ORDER_PAID' | 'TARGET_REACHED'
 export interface OperatorNotification {
   id: number
   type: NotificationType
-  groupBuyId: number
+  groupBuyId: number | null
+  productId?: number
+  orderType?: 'DIRECT' | 'GROUP_BUY'
   orderId: number | null
   quantity: number | null
   paidQuantity: number | null

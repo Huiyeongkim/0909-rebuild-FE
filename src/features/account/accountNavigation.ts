@@ -1,2 +1,2 @@
 export type AccountView = 'orders' | 'points' | 'addresses' | 'member'
-  | 'operator' | 'operator-buys' | 'operator-notifications'
+  | 'operator-direct-orders' | 'operator' | 'operator-buys' | 'operator-notifications'

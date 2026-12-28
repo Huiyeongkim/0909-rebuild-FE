@@ -60,3 +60,11 @@ npm run build
 
 - [백엔드 API 명세](https://github.com/Huiyeongkim/0909-rebuild-BE/blob/main/docs/group-buy-api.md) · [도메인 명세](https://github.com/Huiyeongkim/0909-rebuild-BE/blob/main/docs/group-buy-domain.md)
 - [개발·이슈·PR 작업 규칙](AGENTS.md)
+
+## 일반 상품 바로 구매
+
+일반 상품 목록(`/products`)·상세(`/products/:id`)에서 상품 하나의 수량을 선택해 기존 결제 패널로 구매한다. 내 주문은 일반 구매와 공동구매를 구분하며 결제 재시도·취소·반품은 공통 흐름을 사용한다. 운영자는 상품 상세에서 일반 판매가·남은 재고·판매 여부를 설정하고 `/operator/direct-orders`에서 일반 주문·반품·정산 예상 내역을 관리한다.
+
+일반 판매 재고와 공구 최대 수량은 별도 배정한다. 판매 시작 후 기본 상품 정보·이미지는 고정되며 판매가·재고·판매 여부만 변경할 수 있다. 장바구니·옵션·다상품 주문·부분 취소는 포함하지 않는다.
+
+백엔드 일반 판매 API와 V19 마이그레이션이 필요하다. 기존 공구 응답의 호환성을 유지하지만 일반 주문은 groupBuyId가 null이므로 새 백엔드·프론트를 함께 배포한다. 로컬에서 기존 백엔드와 분리하려면 `API_PROXY_TARGET=http://localhost:8085 npm run dev -- --port 5175`로 프록시 대상을 변경할 수 있다. 기본 대상은 기존 localhost:8080이다.

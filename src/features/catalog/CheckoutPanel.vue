@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ApiRequestError, createOrder, getPointBalance, listAddresses, requestMessage } from '../../api'
+import { ApiRequestError, createOrder, createDirectOrder, getPointBalance, listAddresses, requestMessage } from '../../api'
 import { openTossPayment, tossConfigured } from '../orders/toss'
-import type { Address, GroupBuy, Order, PointBalance } from '../../types'
+import type { Address, GroupBuy, Order, PointBalance, Product } from '../../types'
 
-const props = defineProps<{ groupBuy: GroupBuy }>()
+const props = defineProps<{ groupBuy?: GroupBuy; product?: Product }>()
+const price = computed(() => props.groupBuy?.unitPrice ?? props.product?.salePrice ?? 0)
 const emit = defineEmits<{ 'session-expired': []; paid: [] }>()
 const addresses = ref<Address[]>([])
 const balance = ref<PointBalance | null>(null)
@@ -18,7 +19,7 @@ const busy = ref(false)
 const openingToss = ref(false)
 const error = ref('')
 const success = ref('')
-const totalPrice = computed(() => props.groupBuy.unitPrice * quantity.value)
+const totalPrice = computed(() => price.value * quantity.value)
 const tossAmount = computed(() => Math.max(0, totalPrice.value - pointAmount.value))
 
 watch([addressId, quantity, pointAmount], () => { pendingKey.value = null })
@@ -51,6 +52,7 @@ async function payWithToss(created: Order) {
 }
 
 async function submit() {
+  if (!props.groupBuy && !props.product) return
   const available = balance.value?.availablePoints ?? 0
   if (!Number.isSafeInteger(quantity.value) || quantity.value < 1
     || !Number.isSafeInteger(totalPrice.value) || totalPrice.value < 1
@@ -68,9 +70,10 @@ async function submit() {
   success.value = ''
   try {
     pendingKey.value ??= crypto.randomUUID()
-    const created = await createOrder(props.groupBuy.id, {
-      quantity: quantity.value, pointAmount: pointAmount.value, addressId: addressId.value,
-    }, pendingKey.value)
+    const input = { quantity: quantity.value, pointAmount: pointAmount.value, addressId: addressId.value }
+    const created = props.groupBuy
+      ? await createOrder(props.groupBuy.id, input, pendingKey.value)
+      : await createDirectOrder(props.product!.id, input, pendingKey.value)
     order.value = created
     pendingKey.value = null
     if (created.status === 'PAID') {
@@ -92,7 +95,7 @@ onMounted(() => { void load() })
 
 <template>
   <section class="panel checkout-panel">
-    <h2>공동구매 참여</h2>
+    <h2>{{ groupBuy ? '공동구매 참여' : '바로 구매' }}</h2>
     <p v-if="loading" class="muted" aria-live="polite">배송지와 포인트를 불러오는 중입니다.</p>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>

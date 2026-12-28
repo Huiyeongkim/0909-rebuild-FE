@@ -3,6 +3,7 @@ import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, Grou
   OrderRecoveryPage, RefundExclusionPage,
   OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance, SettlementCandidatePage,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
+import type { ProductPage, ProductSaleInput } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -25,8 +26,26 @@ function invalidResponse(): never {
   throw new ApiRequestError(0, 'INVALID_RESPONSE', '서버 응답을 확인할 수 없습니다.')
 }
 
+function validSaleFields(value: Record<string, unknown>): boolean {
+  if (value.saleEnabled === undefined) return value.salePrice === undefined && value.stockQuantity === undefined
+    && value.reservedQuantity === undefined && value.salePublishedAt === undefined
+  return typeof value.saleEnabled === 'boolean'
+    && (value.salePrice === null || (typeof value.salePrice === 'number' && Number.isSafeInteger(value.salePrice) && value.salePrice > 0))
+    && typeof value.stockQuantity === 'number' && Number.isSafeInteger(value.stockQuantity) && value.stockQuantity >= 0
+    && typeof value.reservedQuantity === 'number' && Number.isSafeInteger(value.reservedQuantity)
+    && value.reservedQuantity >= 0 && value.reservedQuantity <= value.stockQuantity
+    && (value.salePublishedAt === null || typeof value.salePublishedAt === 'string')
+}
+
+function validOrderSource(value: Record<string, unknown>): boolean {
+  if (value.orderType === undefined) return typeof value.groupBuyId === 'number'
+  return typeof value.productId === 'number' && Number.isSafeInteger(value.productId) && value.productId > 0
+    && ((value.orderType === 'DIRECT' && value.groupBuyId === null)
+      || (value.orderType === 'GROUP_BUY' && typeof value.groupBuyId === 'number'))
+}
+
 function parseProduct(value: unknown): Product {
-  if (!isObject(value) || typeof value.id !== 'number' || typeof value.name !== 'string'
+  if (!isObject(value) || !validSaleFields(value) || typeof value.id !== 'number' || typeof value.name !== 'string'
     || typeof value.description !== 'string' || typeof value.category !== 'string'
     || !(value.regularPrice === null || (typeof value.regularPrice === 'number'
       && Number.isSafeInteger(value.regularPrice) && value.regularPrice > 0))
@@ -116,7 +135,7 @@ function parseOrder(value: unknown): Order {
   const shipmentStatuses: ShipmentStatus[] = ['REQUESTED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED', 'RETURNED']
   const returnStatuses: OrderReturnStatus[] = ['REQUESTED', 'REJECTED', 'REFUND_PENDING', 'REFUNDED']
   const cancellationReasons = ['CUSTOMER_REQUEST', 'GROUP_BUY_FAILED', 'RETURN_APPROVED']
-  if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
+  if (!isObject(value) || !validOrderSource(value) || typeof value.id !== 'number'
     || typeof value.productName !== 'string'
     || !(value.productThumbnailUrl === null || typeof value.productThumbnailUrl === 'string')
     || typeof value.unitPrice !== 'number' || typeof value.quantity !== 'number'
@@ -178,7 +197,7 @@ function parseSettlementCandidatePage(value: unknown): SettlementCandidatePage {
   if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
     || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
     || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
-      && typeof item.groupBuyId === 'number' && typeof item.deliveredAt === 'string'
+      && validOrderSource(item) && typeof item.deliveredAt === 'string'
       && typeof item.grossOrderAmount === 'number' && typeof item.pointAmount === 'number'
       && typeof item.tossAmount === 'number' && item.platformFeeRatePercent === 5
       && typeof item.platformFeeAmount === 'number'
@@ -191,7 +210,7 @@ function parseRefundExclusionPage(value: unknown): RefundExclusionPage {
   if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
     || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
     || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
-      && typeof item.groupBuyId === 'number' && reasons.includes(item.cancellationReason as string)
+      && validOrderSource(item) && reasons.includes(item.cancellationReason as string)
       && typeof item.cancellationCompletedAt === 'string'
       && typeof item.refundPointAmount === 'number'
       && typeof item.refundTossAmount === 'number'
@@ -206,7 +225,7 @@ function parseOrderRecoveryPage(value: unknown): OrderRecoveryPage {
   if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
     || typeof value.totalPages !== 'number' || typeof value.number !== 'number'
     || !value.content.every((item) => isObject(item) && typeof item.orderId === 'number'
-      && typeof item.groupBuyId === 'number' && statuses.includes(item.status as string)
+      && validOrderSource(item) && statuses.includes(item.status as string)
       && (item.returnStatus === null || returnStatuses.includes(item.returnStatus as string))
       && typeof item.paymentExpiresAt === 'string'
       && (item.recoveryStartedAt === null || typeof item.recoveryStartedAt === 'string')
@@ -218,7 +237,8 @@ function parseOrderRecoveryPage(value: unknown): OrderRecoveryPage {
 }
 
 function parseOperatorNotification(value: unknown): OperatorNotification {
-  if (!isObject(value) || typeof value.id !== 'number' || typeof value.groupBuyId !== 'number'
+  if (!isObject(value) || typeof value.id !== 'number'
+    || !(typeof value.groupBuyId === 'number' || (value.groupBuyId === null && typeof value.productId === 'number' && value.type === 'ORDER_PAID'))
     || (value.type !== 'ORDER_PAID' && value.type !== 'TARGET_REACHED')
     || !(value.orderId === null || typeof value.orderId === 'number')
     || !(value.quantity === null || typeof value.quantity === 'number')
@@ -480,22 +500,22 @@ export async function listMyOrders(page = 0): Promise<OrderPage> {
   return parseOrderPage(await send(`/me/orders?page=${page}`))
 }
 
-export async function listOperatorOrders(groupBuyId: number, page = 0,
+export async function listOperatorOrders(groupBuyId: number | null, page = 0,
   orderId?: number, status?: OrderStatus): Promise<OrderPage> {
   const params = new URLSearchParams({ page: String(page) })
   if (orderId) params.set('orderId', String(orderId))
   if (status) params.set('status', status)
-  return parseOrderPage(await send(`/operator/group-buys/${groupBuyId}/orders?${params}`))
+  return parseOrderPage(await send(`${operatorOrdersPath(groupBuyId)}?${params}`))
 }
 
-export async function listSettlementCandidates(groupBuyId: number, page = 0): Promise<SettlementCandidatePage> {
+export async function listSettlementCandidates(groupBuyId: number | null, page = 0): Promise<SettlementCandidatePage> {
   return parseSettlementCandidatePage(
-    await send(`/operator/group-buys/${groupBuyId}/orders/settlement-candidates?page=${page}`))
+    await send(`${operatorOrdersPath(groupBuyId)}/settlement-candidates?page=${page}`))
 }
 
-export async function listRefundExclusions(groupBuyId: number, page = 0): Promise<RefundExclusionPage> {
+export async function listRefundExclusions(groupBuyId: number | null, page = 0): Promise<RefundExclusionPage> {
   return parseRefundExclusionPage(
-    await send(`/operator/group-buys/${groupBuyId}/orders/refund-exclusions?page=${page}`))
+    await send(`${operatorOrdersPath(groupBuyId)}/refund-exclusions?page=${page}`))
 }
 
 export async function confirmTossPayment(id: number, paymentKey: string,
@@ -513,13 +533,13 @@ export async function requestOrderReturn(id: number, reason: string): Promise<Or
     { method: 'POST', ...jsonBody({ reason }) }, true))
 }
 
-export async function approveOrderReturn(groupBuyId: number, orderId: number): Promise<Order> {
-  return parseOrder(await send(`/operator/group-buys/${groupBuyId}/orders/${orderId}/return/approval`,
+export async function approveOrderReturn(groupBuyId: number | null, orderId: number): Promise<Order> {
+  return parseOrder(await send(`${operatorOrdersPath(groupBuyId)}/${orderId}/return/approval`,
     { method: 'POST' }, true))
 }
 
-export async function rejectOrderReturn(groupBuyId: number, orderId: number, reason: string): Promise<Order> {
-  return parseOrder(await send(`/operator/group-buys/${groupBuyId}/orders/${orderId}/return/rejection`,
+export async function rejectOrderReturn(groupBuyId: number | null, orderId: number, reason: string): Promise<Order> {
+  return parseOrder(await send(`${operatorOrdersPath(groupBuyId)}/${orderId}/return/rejection`,
     { method: 'POST', ...jsonBody({ reason }) }, true))
 }
 
@@ -537,4 +557,31 @@ export function requestMessage(error: unknown): string {
     return error.message
   }
   return '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
+}
+
+function operatorOrdersPath(groupBuyId: number | null): string {
+  return groupBuyId === null ? '/operator/direct-orders' : `/operator/group-buys/${groupBuyId}/orders`
+}
+
+export async function configureProductSale(id: number, input: ProductSaleInput): Promise<Product> {
+  return parseProduct(await send(`/operator/products/${id}/sale`, { method: 'PATCH', ...jsonBody(input) }, true))
+}
+
+export async function listPublicProducts(page = 0): Promise<ProductPage> {
+  const value = await send(`/products?page=${page}`)
+  if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
+    || typeof value.totalPages !== 'number' || typeof value.number !== 'number') return invalidResponse()
+  return { content: value.content.map(parseProduct), totalElements: value.totalElements,
+    totalPages: value.totalPages, number: value.number }
+}
+
+export async function getPublicProduct(id: number): Promise<Product> {
+  return parseProduct(await send(`/products/${id}`))
+}
+
+export async function createDirectOrder(productId: number, input: OrderInput, idempotencyKey: string): Promise<Order> {
+  return parseOrder(await send(`/products/${productId}/orders`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(input),
+  }, true))
 }

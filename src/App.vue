@@ -13,6 +13,8 @@ import AdminApplicationView from './features/admin/AdminApplicationView.vue'
 import GroupBuyCatalogView from './features/catalog/GroupBuyCatalogView.vue'
 import LoginForm from './features/auth/LoginForm.vue'
 import MemberApplicationView from './features/account/MemberApplicationView.vue'
+import ProductCatalogView from './features/catalog/ProductCatalogView.vue'
+import OperatorOrdersPanel from './features/operator/OperatorOrdersPanel.vue'
 import ProductDashboard from './features/operator/ProductDashboard.vue'
 import OperatorGroupBuyView from './features/operator/OperatorGroupBuyView.vue'
 import PointHistoryView from './features/account/PointHistoryView.vue'
@@ -25,14 +27,14 @@ import type { TossRedirect } from './features/orders/toss'
 
 type View = 'loading' | 'guest' | 'signup' | 'member' | 'admin' | 'operator'
   | 'addresses' | 'catalog' | 'operator-buys' | 'operator-notifications'
-  | 'points' | 'orders' | 'toss-result' | 'not-found'
+  | 'products' | 'operator-direct-orders' | 'points' | 'orders' | 'toss-result' | 'not-found'
 
 const accountViews: AccountView[] = [
-  'orders', 'points', 'addresses', 'member', 'operator', 'operator-buys', 'operator-notifications',
+  'orders', 'points', 'addresses', 'member', 'operator', 'operator-buys', 'operator-direct-orders', 'operator-notifications',
 ]
 const accountLabels: Record<AccountView, string> = {
   orders: '주문 내역', points: '포인트', addresses: '배송지', member: '운영자 신청',
-  operator: '상품 관리', 'operator-buys': '내 공동구매', 'operator-notifications': '운영 알림',
+  'operator-direct-orders': '일반 구매 주문', operator: '상품 관리', 'operator-buys': '내 공동구매', 'operator-notifications': '운영 알림',
 }
 
 const route = useRoute()
@@ -52,6 +54,7 @@ const signupSuccess = ref('')
 const pageError = ref('')
 const tossRedirect = ref<TossRedirect | null>(null)
 const unreadNotifications = ref<number | null>(null)
+const publicProductId = computed(() => route.name === 'product-detail' ? Number(route.params.id) : undefined)
 const catalogId = computed(() => route.name === 'catalog-detail' ? Number(route.params.id) : undefined)
 const operatorProductId = computed(() => ['operator-product-detail', 'operator-product-edit'].includes(String(route.name))
   ? Number(route.params.id) : undefined)
@@ -67,12 +70,13 @@ const notificationOrderId = computed(() => {
 })
 const view = computed<View>(() => {
   if (!sessionReady.value && route.name !== 'catalog' && route.name !== 'catalog-detail'
-    && route.name !== 'guest' && route.name !== 'signup') return 'loading'
+    && route.name !== 'products' && route.name !== 'product-detail' && route.name !== 'guest' && route.name !== 'signup') return 'loading'
   if ((route.name === 'catalog-detail' && !validId(catalogId.value))
     || (['operator-product-detail', 'operator-product-edit'].includes(String(route.name))
       && !validId(operatorProductId.value))
     || (['operator-buy-detail', 'operator-buy-edit'].includes(String(route.name))
       && !validId(operatorBuyId.value))) return 'not-found'
+  if (route.name === 'product-detail') return validId(publicProductId.value) ? 'products' : 'not-found'
   if (route.name === 'catalog-detail') return 'catalog'
   if (['operator-product-new', 'operator-product-detail', 'operator-product-edit'].includes(String(route.name))) return 'operator'
   if (['operator-buy-new', 'operator-buy-detail', 'operator-buy-edit'].includes(String(route.name))) return 'operator-buys'
@@ -106,13 +110,13 @@ watch([sessionReady, () => route.fullPath, sessionKind], () => {
   }
   if (['orders', 'points', 'addresses', 'member', 'operator', 'operator-product-new',
     'operator-product-detail', 'operator-product-edit', 'operator-buys', 'operator-buy-new',
-    'operator-buy-detail', 'operator-buy-edit', 'operator-notifications', 'admin', 'toss-result'].includes(String(name))) {
+    'operator-buy-detail', 'operator-buy-edit', 'operator-notifications', 'operator-direct-orders', 'admin', 'toss-result'].includes(String(name))) {
     if (sessionKind.value === 'guest') {
       void router.replace({ path: '/login', query: { redirect: route.fullPath } })
     } else if ((name === 'member' && sessionKind.value !== 'member')
       || (['operator', 'operator-product-new', 'operator-product-detail', 'operator-product-edit',
         'operator-buys', 'operator-buy-new', 'operator-buy-detail', 'operator-buy-edit',
-        'operator-notifications'].includes(String(name))
+        'operator-notifications', 'operator-direct-orders'].includes(String(name))
         && sessionKind.value !== 'operator')
       || (name === 'admin' && sessionKind.value !== 'admin')) {
       void router.replace('/orders')
@@ -128,8 +132,8 @@ async function refreshUnreadNotifications() {
   }
 }
 
-function openNotificationOrders(groupBuyId: number, orderId: number | null) {
-  void router.push({ path: `/operator/group-buys/${groupBuyId}`,
+function openNotificationOrders(groupBuyId: number | null, orderId: number | null) {
+  void router.push({ path: groupBuyId === null ? '/operator/direct-orders' : `/operator/group-buys/${groupBuyId}`,
     query: orderId === null ? {} : { orderId: String(orderId) } })
 }
 
@@ -150,7 +154,7 @@ function selectAccountView(destination: AccountView) {
   const paths: Record<AccountView, string> = {
     orders: '/orders', points: '/points', addresses: '/addresses', member: '/operator/apply',
     operator: '/operator/products', 'operator-buys': '/operator/group-buys',
-    'operator-notifications': '/operator/notifications',
+    'operator-notifications': '/operator/notifications', 'operator-direct-orders': '/operator/direct-orders',
   }
   void router.push(paths[destination])
 }
@@ -164,7 +168,7 @@ function showSignup() {
 function showLogin() {
   signupError.value = ''
   loginError.value = ''
-  const redirect = route.name === 'catalog-detail' ? route.fullPath : route.query.redirect
+  const redirect = ['catalog-detail', 'product-detail'].includes(String(route.name)) ? route.fullPath : route.query.redirect
   void router.push({ path: '/login', query: redirect ? { redirect: String(redirect) } : {} })
 }
 
@@ -269,6 +273,7 @@ function showOrders() {
       <button class="brand" type="button" @click="showCatalog">공구공구</button>
       <nav class="header-actions" aria-label="주 메뉴">
         <button class="header-link" type="button" @click="showCatalog">공동구매</button>
+        <button class="header-link" type="button" @click="router.push('/products')">일반 상품</button>
         <button v-if="sessionKind === 'operator'" class="header-link" type="button" @click="showSalesHome">
           판매 관리
         </button>
@@ -310,6 +315,10 @@ function showOrders() {
           <OperatorNotificationsView v-else-if="view === 'operator-notifications'"
             @session-expired="loadSession" @unread-changed="unreadNotifications = $event"
             @open-orders="openNotificationOrders" />
+          <div v-else-if="view === 'operator-direct-orders'">
+            <div class="page-heading"><h1>일반 구매 주문</h1></div>
+            <OperatorOrdersPanel :group-buy-id="null" :initial-order-id="notificationOrderId" :can-settle="true" @session-expired="loadSession" />
+          </div>
           <OperatorGroupBuyView v-else-if="view === 'operator-buys'" :products="products"
             :initial-group-buy-id="operatorBuyId" :initial-order-id="notificationOrderId"
             :initial-screen="operatorBuyScreen"
@@ -332,6 +341,9 @@ function showOrders() {
       </div>
       <TossResultView v-else-if="view === 'toss-result' && tossRedirect" :redirect="tossRedirect"
         @session-expired="loadSession" @completed="showOrders" />
+      <ProductCatalogView v-else-if="view === 'products'" :product-id="publicProductId" :can-purchase="sessionKind !== 'guest'"
+        @open-product="router.push(`/products/${$event}`)" @show-list="router.push('/products')"
+        @login-required="showLogin" @session-expired="loadSession" />
       <GroupBuyCatalogView v-else-if="view === 'catalog'" :key="catalogKey"
         :can-purchase="sessionKind !== 'guest'" :group-buy-id="catalogId"
         @open-group-buy="router.push(`/group-buys/${$event}`)" @show-list="router.push('/')"

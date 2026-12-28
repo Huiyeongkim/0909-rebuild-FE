@@ -123,7 +123,7 @@ onMounted(() => { void load() })
           :alt="`${order.productName} 대표 이미지`" />
         <div class="order-details">
           <span class="status-badge" :class="{ approved: order.status === 'PAID' }">{{ statusText(order) }}</span>
-          <h2>{{ order.productName }}</h2>
+          <h2>{{ order.productName }}</h2><span class="status-badge">{{ order.orderType === 'DIRECT' ? '일반 구매' : '공동구매' }}</span>
           <p>주문 #{{ order.id }} · {{ order.quantity }}개 · {{ order.totalPrice.toLocaleString() }}원</p>
           <p class="muted">포인트 {{ order.pointAmount.toLocaleString() }}P · Toss {{ order.tossAmount.toLocaleString() }}원</p>
           <p class="muted">{{ order.shippingAddress.recipientName }} · {{ order.shippingAddress.addressLine1 }}</p>

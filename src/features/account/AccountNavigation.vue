@@ -35,6 +35,9 @@ function active(view: AccountView) {
         <button class="account-menu-link" :class="{ active: active('operator-buys') }" type="button"
           :aria-current="active('operator-buys') ? 'page' : undefined"
           @click="select('operator-buys')">내 공동구매</button>
+        <button class="account-menu-link" :class="{ active: active('operator-direct-orders') }" type="button"
+          :aria-current="active('operator-direct-orders') ? 'page' : undefined"
+          @click="select('operator-direct-orders')">일반 구매 주문</button>
         <button class="account-menu-link" :class="{ active: active('operator-notifications') }"
           type="button" :aria-current="active('operator-notifications') ? 'page' : undefined"
           @click="select('operator-notifications')">

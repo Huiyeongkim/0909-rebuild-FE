@@ -41,3 +41,11 @@ it('운영자 등록 주소를 상세 ID로 오인하지 않고 직접 연다', 
   await router.push('/operator/group-buys/new')
   expect(router.currentRoute.value.name).toBe('operator-buy-new')
 })
+
+it('일반 상품 상세와 운영자 일반 주문 주소를 구분한다', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [...routes] })
+  await router.push('/products/5')
+  expect(router.currentRoute.value.name).toBe('product-detail')
+  await router.push('/operator/direct-orders')
+  expect(router.currentRoute.value.name).toBe('operator-direct-orders')
+})

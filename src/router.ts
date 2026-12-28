@@ -3,6 +3,9 @@ import App from './App.vue'
 
 export const routes = [
   { path: '/', name: 'catalog', component: App },
+  { path: '/products', name: 'products', component: App },
+  { path: '/products/:id', name: 'product-detail', component: App },
+  { path: '/operator/direct-orders', name: 'operator-direct-orders', component: App },
   { path: '/group-buys/:id', name: 'catalog-detail', component: App },
   { path: '/login', name: 'guest', component: App },
   { path: '/signup', name: 'signup', component: App },

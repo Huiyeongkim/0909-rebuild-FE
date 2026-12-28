@@ -57,7 +57,7 @@ onMounted(() => { void load() })
       <li v-for="item in recoveries.content" :key="item.orderId" class="application-card">
         <div>
           <strong>주문 #{{ item.orderId }}</strong>
-          <p class="muted">공동구매 #{{ item.groupBuyId }} · {{ statusLabel(item.status) }}</p>
+          <p class="muted">{{ item.groupBuyId === null ? '일반 상품 #' + item.productId : '공동구매 #' + item.groupBuyId }} · {{ statusLabel(item.status) }}</p>
           <p class="muted">실패 {{ item.recoveryAttempts }}회 · 최근 오류: {{ errorLabel(item.recoveryErrorCode) }}</p>
           <p v-if="item.nextRecoveryAttemptAt" class="muted">
             다음 확인: {{ new Date(item.nextRecoveryAttemptAt).toLocaleString('ko-KR') }}

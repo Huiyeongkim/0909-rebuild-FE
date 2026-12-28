@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ApiRequestError, createProduct, deleteProduct, deleteProductImage, getProduct, listOwnGroupBuys, listProducts, productImageUrl,
+import { ApiRequestError, configureProductSale, createProduct, deleteProduct, deleteProductImage, getProduct, listOwnGroupBuys, listProducts, productImageUrl,
   requestMessage, updateProduct, uploadProductImage } from '../../api'
 import type { GroupBuy, Product, ProductImage, ProductInput } from '../../types'
 
@@ -17,11 +17,11 @@ const screen = ref<'list' | 'create' | 'detail' | 'edit'>('list')
 const selectedId = ref<number | null>(null)
 const selected = computed(() => products.value.find((product) => product.id === selectedId.value) ?? null)
 const relatedBuys = computed(() => buys.value.filter((buy) => buy.productId === selectedId.value))
-const hasPublishedBuy = computed(() => relatedBuys.value.some((buy) =>
+const hasPublishedBuy = computed(() => !!selected.value?.salePublishedAt || relatedBuys.value.some((buy) =>
   ['OPEN', 'CLOSING', 'SUCCEEDED', 'FAILED'].includes(buy.status)))
 const hasUnfinishedBuy = computed(() => relatedBuys.value.some((buy) =>
   ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSING'].includes(buy.status)))
-const canDelete = computed(() => !!selected.value && buysLoaded.value && !hasUnfinishedBuy.value)
+const canDelete = computed(() => !!selected.value && buysLoaded.value && !hasUnfinishedBuy.value && !selected.value.saleEnabled && !(selected.value.reservedQuantity ?? 0))
 const canEdit = computed(() => !!selected.value && buysLoaded.value && !hasPublishedBuy.value)
 const canRegisterLegacyPrice = computed(() => !!selected.value && buysLoaded.value
   && hasPublishedBuy.value && selected.value.regularPrice === null)
@@ -31,6 +31,25 @@ const buysLoading = ref(true)
 const buysLoaded = ref(false)
 const error = ref('')
 const success = ref('')
+
+const salePrice = ref<number | null>(null)
+const saleStock = ref<number | null>(0)
+const saleEnabled = ref(false)
+
+async function saveSale() {
+  if (!selected.value) return
+  if (salePrice.value === null || !Number.isSafeInteger(salePrice.value) || salePrice.value < 1
+    || saleStock.value === null || !Number.isSafeInteger(saleStock.value)
+    || saleStock.value < (selected.value.reservedQuantity ?? 0) || saleStock.value > 2147483647) {
+    error.value = '일반 판매가와 결제 대기 수량 이상의 재고를 확인해 주세요.'
+    return
+  }
+  const id = selected.value.id
+  await perform(async () => {
+    await configureProductSale(id, { salePrice: salePrice.value!, stockQuantity: saleStock.value!, saleEnabled: saleEnabled.value })
+    await refresh(id)
+  }, '일반 판매 설정을 저장했습니다.')
+}
 
 const newName = ref('')
 const newDescription = ref('')
@@ -46,6 +65,9 @@ const fileInput = ref<HTMLInputElement | null>(null)
 
 function setSelected(product: Product) {
   selectedId.value = product.id
+  salePrice.value = product.salePrice ?? product.regularPrice
+  saleStock.value = product.stockQuantity ?? 0
+  saleEnabled.value = product.saleEnabled ?? false
   editName.value = product.name
   editDescription.value = product.description
   editCategory.value = product.category
@@ -214,10 +236,10 @@ async function save() {
 async function removeProduct() {
   if (!selected.value || !canDelete.value) return
   const id = selected.value.id
-  const message = relatedBuys.value.length === 0
+  const message = relatedBuys.value.length === 0 && !selected.value.salePublishedAt
     ? '이 상품을 영구 삭제할까요?' : '이 상품을 판매 목록에서 보관할까요? 종료된 공동구매 이력은 유지됩니다.'
   if (!window.confirm(message)) return
-  const wasLinked = relatedBuys.value.length > 0
+  const wasLinked = relatedBuys.value.length > 0 || !!selected.value.salePublishedAt
   await perform(async () => {
     await deleteProduct(id)
     await refresh(null)
@@ -359,11 +381,25 @@ watch([() => props.initialProductId, () => props.initialScreen], ([id, nextScree
             <button v-else-if="canRegisterLegacyPrice" class="button secondary" type="button" :disabled="busy"
               @click="showEdit">정가 등록</button>
             <button v-if="canDelete" class="button secondary" type="button" :disabled="busy"
-              @click="removeProduct">{{ relatedBuys.length ? '상품 보관' : '상품 삭제' }}</button>
+              @click="removeProduct">{{ relatedBuys.length || selected.salePublishedAt ? '상품 보관' : '상품 삭제' }}</button>
           </div>
         </div>
         <p v-if="hasUnfinishedBuy" class="muted">초안·예약·진행 중인 공동구매를 먼저 정리해야 상품을 삭제할 수 있습니다.</p>
-        <p v-if="hasPublishedBuy" class="muted">공개된 공동구매가 있어 상품 정보와 이미지는 수정할 수 없습니다.</p>
+        <p v-if="hasPublishedBuy" class="muted">판매 공개 이력이 있어 상품 정보와 이미지는 수정할 수 없습니다. 일반 판매 설정은 변경할 수 있습니다.</p>
+        <section class="product-detail-section">
+          <div class="product-section-heading"><h2>일반 판매 설정</h2></div>
+          <p class="muted">일반 판매 재고는 공구 물량과 별도로 배정합니다. 판매를 시작하면 상품 정보와 이미지는 고정됩니다.</p>
+          <p>결제 대기 확보 {{ selected.reservedQuantity ?? 0 }}개 · 현재 구매 가능 {{ (selected.stockQuantity ?? 0) - (selected.reservedQuantity ?? 0) }}개</p>
+          <form class="form-stack product-edit-form" @submit.prevent="saveSale">
+            <label for="sale-price">일반 판매가(원)</label>
+            <input id="sale-price" v-model.number="salePrice" type="number" min="1" step="1" required />
+            <label for="sale-stock">남은 재고(결제 대기 수량 포함)</label>
+            <input id="sale-stock" v-model.number="saleStock" type="number" :min="selected.reservedQuantity ?? 0" max="2147483647" step="1" required />
+            <label for="sale-enabled">판매 상태</label>
+            <select id="sale-enabled" v-model="saleEnabled"><option :value="false">판매 중지</option><option :value="true">판매 중</option></select>
+            <button class="button" type="submit" :disabled="busy">일반 판매 설정 저장</button>
+          </form>
+        </section>
         <section class="product-detail-section">
           <div class="product-section-heading"><h2>연결된 공동구매</h2><span>{{ relatedBuys.length }}건</span></div>
           <p v-if="buysLoading" class="muted">공동구매를 불러오는 중입니다.</p>
