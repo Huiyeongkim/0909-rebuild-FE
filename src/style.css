@@ -388,3 +388,9 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
   .product-group-history-row > a { margin-left: 0; }
   .product-group-history-heading h2 { font-size: 1.25rem; }
 }
+
+.catalog-status-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
+.catalog-status-filters button { border: 1px solid var(--line); border-radius: 999px; background: white; color: var(--muted); padding: 9px 18px; font: inherit; font-size: .88rem; cursor: pointer; }
+.catalog-status-filters button:hover { color: var(--ink); border-color: var(--ink); }
+.catalog-status-filters button[aria-pressed="true"] { background: var(--ink); color: white; border-color: var(--ink); }
+.catalog-status-filters button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }

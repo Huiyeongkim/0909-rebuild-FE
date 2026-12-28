@@ -7,7 +7,7 @@ import { ApiRequestError, createDirectOrder, getPublicProduct, configureProductI
   listOwnGroupBuys,
   listPointTransactions, listProducts, login, demoLogin, openGroupBuy, readOperatorNotification,
   rejectOperatorApplication, rejectOrderReturn, requestOrderReturn, searchGroupBuys,
-  signup, updateAddress, uploadProductImage } from './api'
+  listPublicProducts, signup, updateAddress, uploadProductImage } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -592,9 +592,23 @@ it('공동구매 내역은 상품 ID와 페이지로 요청하고 다른 상품�
   expect(await searchGroupBuys('', 1, 2)).toEqual(page)
   expect(fetchMock).toHaveBeenCalledWith('/api/group-buys?page=1&productId=2',
     expect.objectContaining({ credentials: 'include' }))
-  for (const changes of [{ productId: 3 }, { status: 'DRAFT' }, { status: 'SCHEDULED' }]) {
+  for (const changes of [{ productId: 3 }, { status: 'DRAFT' }]) {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...page,
       content: [{ ...linkedProductBuy, ...changes }] }), { status: 200 }))
     await expect(searchGroupBuys('', 1, 2)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   }
+})
+
+
+it('공구 상태 필터와 상품 필터를 서버에 전달하고 공개 예약 공구를 허용한다', async () => {
+  const scheduled = { ...linkedProductBuy, status: 'SCHEDULED' }
+  const page = { content: [scheduled], number: 2, totalElements: 41, totalPages: 3 }
+  const products = { content: [], number: 1, totalElements: 0, totalPages: 0 }
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify(products), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await searchGroupBuys(' 컵 ', 2, 2, 'UPCOMING')).toEqual(page)
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/group-buys?page=2&q=%EC%BB%B5&productId=2&phase=UPCOMING')
+  expect(await listPublicProducts(1, 'SOLD_OUT')).toEqual(products)
+  expect(fetchMock.mock.calls[1][0]).toBe('/api/products?page=1&saleStatus=SOLD_OUT')
 })

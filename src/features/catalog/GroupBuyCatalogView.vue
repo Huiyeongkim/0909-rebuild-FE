@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../../api'
-import type { GroupBuy, GroupBuyPage } from '../../types'
+import type { GroupBuy, GroupBuyPage, GroupBuyPhase } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
 import GroupBuyOffer from './GroupBuyOffer.vue'
 
@@ -11,6 +11,14 @@ const emit = defineEmits<{
 }>()
 const keyword = ref('')
 const appliedKeyword = ref('')
+const phase = ref<GroupBuyPhase | undefined>()
+const filters: { value: GroupBuyPhase | undefined; label: string }[] = [
+  { value: undefined, label: '전체' }, { value: 'ONGOING', label: '진행 중' },
+  { value: 'UPCOMING', label: '시작 전' }, { value: 'CLOSED', label: '마감' },
+]
+const filterLabel = computed(() => filters.find((item) => item.value === phase.value)!.label)
+const requestedPage = ref(0)
+let request = 0
 const page = ref<GroupBuyPage | null>(null)
 const selected = ref<GroupBuy | null>(null)
 const loading = ref(false)
@@ -24,6 +32,7 @@ const progressLabel = computed(() => selected.value?.finalPaidQuantity != null ?
 const detailNotice = computed(() => {
   const item = selected.value
   if (!item) return ''
+  if (item.status === 'SCHEDULED') return '아직 모집이 시작되지 않았습니다. 모집 시작 후 참여할 수 있어요.'
   if (item.status === 'SUCCEEDED') return '모집이 종료된 공동구매입니다.'
   if (item.status === 'FAILED') return '목표 수량에 도달하지 못해 종료되었습니다.'
   if (item.status === 'CLOSING') return '남은 결제 대기 주문을 확인한 뒤 성공 여부가 확정됩니다.'
@@ -43,16 +52,26 @@ function markImageFailed(id: number) {
 }
 
 async function search(pageNumber = 0) {
+  const current = ++request
+  requestedPage.value = pageNumber
+  page.value = null
   loading.value = true
   error.value = ''
   selected.value = null
   try {
-    page.value = await searchGroupBuys(appliedKeyword.value, pageNumber)
+    const result = await searchGroupBuys(appliedKeyword.value, pageNumber, undefined, phase.value)
+    if (current === request) page.value = result
   } catch (cause) {
-    error.value = requestMessage(cause)
+    if (current === request) error.value = requestMessage(cause)
   } finally {
-    loading.value = false
+    if (current === request) loading.value = false
   }
+}
+
+function changeFilter(value: GroupBuyPhase | undefined) {
+  if (phase.value === value) return
+  phase.value = value
+  void search()
 }
 
 function submitSearch() {
@@ -61,17 +80,18 @@ function submitSearch() {
 }
 
 async function select(id: number) {
+  const current = ++request
   purchaseCompleted.value = false
   loading.value = true
   error.value = ''
   selected.value = null
   try {
     const item = await getGroupBuy(id)
-    if (props.groupBuyId === id) selected.value = item
+    if (current === request && props.groupBuyId === id) selected.value = item
   } catch (cause) {
-    if (props.groupBuyId === id) error.value = requestMessage(cause)
+    if (current === request && props.groupBuyId === id) error.value = requestMessage(cause)
   } finally {
-    if (props.groupBuyId === id) loading.value = false
+    if (current === request && props.groupBuyId === id) loading.value = false
   }
 }
 
@@ -89,9 +109,10 @@ async function onPaid() {
   await refreshSelected()
 }
 
-function statusText(status: GroupBuy['status']): string {
-  return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
-    SUCCEEDED: '성공', FAILED: '실패' }[status]
+function statusText(item: GroupBuy): string {
+  if (item.status === 'OPEN' && Date.now() >= new Date(item.endsAt).getTime()) return '마감 확인 중'
+  return { DRAFT: '초안', SCHEDULED: '시작 전', OPEN: '모집 중', CLOSING: '마감 처리 중',
+    SUCCEEDED: '성공', FAILED: '실패' }[item.status]
 }
 
 onMounted(() => {
@@ -102,15 +123,15 @@ onMounted(() => {
 watch(() => props.groupBuyId, (id) => {
   if (id) void select(id)
   else {
-    selected.value = null
-    if (!page.value) void search()
+    void search(requestedPage.value)
   }
 })
+onUnmounted(() => { request++ })
 </script>
 
 <template>
   <div class="catalog-view">
-    <div v-if="!selected" class="catalog-toolbar">
+    <div v-if="!groupBuyId" class="catalog-toolbar">
       <div>
         <h1>공동구매</h1>
         <p class="muted">상품별 가격과 모집 현황을 확인해 보세요.</p>
@@ -123,11 +144,16 @@ watch(() => props.groupBuyId, (id) => {
         </div>
       </form>
     </div>
-    <div v-if="page && !selected" class="catalog-list-heading">
-      <h2>전체 상품</h2>
+    <div v-if="!groupBuyId" class="catalog-status-filters" role="group" aria-label="공동구매 상태">
+      <button v-for="filter in filters" :key="filter.label" type="button"
+        :aria-pressed="phase === filter.value" @click="changeFilter(filter.value)">{{ filter.label }}</button>
+    </div>
+    <div v-if="page && !groupBuyId" class="catalog-list-heading">
+      <h2>{{ phase ? filterLabel : '전체 상품' }}</h2>
       <span>{{ page.totalElements }}개</span>
     </div>
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
+    <button v-if="error && !groupBuyId" class="button secondary" type="button" @click="search(requestedPage)">다시 불러오기</button>
     <p v-if="loading" class="muted" aria-live="polite">공동구매를 불러오는 중입니다.</p>
 
     <template v-if="selected">
@@ -144,7 +170,7 @@ watch(() => props.groupBuyId, (id) => {
             <span class="catalog-detail-category">{{ selected.category }}</span>
             <span class="catalog-detail-status">
               <span v-if="selected.status === 'SUCCEEDED'" aria-hidden="true">✓</span>
-              {{ selected.status === 'SUCCEEDED' ? '공구 성공' : statusText(selected.status) }}
+              {{ selected.status === 'SUCCEEDED' ? '공구 성공' : statusText(selected) }}
             </span>
           </div>
           <h1 class="catalog-detail-title">{{ selected.productName }}</h1>
@@ -172,10 +198,12 @@ watch(() => props.groupBuyId, (id) => {
             <div v-if="selected.status === 'OPEN' && selected.availableQuantity !== undefined">
               <dt>현재 구매 가능</dt><dd>{{ selected.availableQuantity.toLocaleString() }}개</dd>
             </div>
+            <div v-if="selected.status === 'SCHEDULED'"><dt>모집 시작</dt><dd><time :datetime="selected.startsAt">{{ formatDeadline(selected.startsAt) }}</time></dd></div>
             <div><dt>모집 마감</dt><dd><time :datetime="selected.endsAt">{{ formatDeadline(selected.endsAt) }}</time></dd></div>
           </dl>
           <p v-if="detailNotice" class="catalog-detail-notice" role="status">{{ detailNotice }}</p>
           <div class="catalog-detail-actions">
+            <button v-if="selected.status === 'SCHEDULED'" class="button" type="button" disabled>시작 전</button>
             <button class="button secondary" type="button" :disabled="loading"
               @click="refreshSelected">모집 상태 새로고침</button>
           </div>
@@ -191,14 +219,15 @@ watch(() => props.groupBuyId, (id) => {
       <CheckoutPanel v-if="canPurchase && selected.status === 'OPEN' && selected.availableQuantity !== 0
         && Date.now() < new Date(selected.endsAt).getTime()" :key="selected.id"
         :group-buy="selected" @paid="onPaid" @session-expired="emit('session-expired')" />
-      <div v-else-if="!canPurchase && selected.status === 'OPEN' && selected.availableQuantity !== 0" class="catalog-login-hint">
+      <div v-else-if="!canPurchase && selected.status === 'OPEN' && selected.availableQuantity !== 0
+        && Date.now() < new Date(selected.endsAt).getTime()" class="catalog-login-hint">
         <p>참여하려면 로그인이 필요합니다.</p>
         <button class="button" type="button" @click="emit('login-required')">로그인</button>
       </div>
     </template>
 
-    <template v-else-if="page">
-      <p v-if="page.content.length === 0" class="empty-state">{{ appliedKeyword ? '검색 결과가 없습니다. 다른 검색어로 찾아보세요.' : '아직 공개된 공동구매가 없습니다.' }}</p>
+    <template v-else-if="page && !groupBuyId && !error">
+      <p v-if="page.content.length === 0" class="empty-state">{{ appliedKeyword ? '선택한 상태에 맞는 검색 결과가 없습니다. 다른 검색어로 찾아보세요.' : phase ? `${filterLabel} 공동구매가 없습니다.` : '아직 공개된 공동구매가 없습니다.' }}</p>
       <ul v-else class="catalog-grid">
         <li v-for="item in page.content" :key="item.id">
           <button class="catalog-card" type="button" :disabled="loading" @click="emit('open-group-buy', item.id)">
@@ -209,7 +238,7 @@ watch(() => props.groupBuyId, (id) => {
               <span v-else class="catalog-image-fallback">이미지 준비 중</span>
             </span>
             <span class="catalog-card-content">
-              <span class="catalog-card-meta">{{ item.category }} · {{ statusText(item.status) }}</span>
+              <span class="catalog-card-meta">{{ item.category }} · {{ statusText(item) }}</span>
               <strong>{{ item.title }}</strong>
               <span class="catalog-price">{{ item.unitPrice.toLocaleString() }}원</span>
               <span class="catalog-progress"><span :style="{ width: `${Math.min(100, (item.finalPaidQuantity ?? item.paidQuantity) / item.targetQuantity * 100)}%` }"></span></span>
