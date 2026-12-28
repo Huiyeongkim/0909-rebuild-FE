@@ -432,6 +432,7 @@ watch([() => props.initialGroupBuyId, () => props.initialScreen], ([id, nextScre
           <div><dt>모집 시작</dt><dd>{{ new Date(selected.startsAt).toLocaleString('ko-KR') }}</dd></div>
           <div><dt>모집 마감</dt><dd>{{ new Date(selected.endsAt).toLocaleString('ko-KR') }}</dd></div>
           <div><dt>최대 수량</dt><dd>{{ selected.maxQuantity }}개</dd></div>
+          <div v-if="selected.availableQuantity !== undefined"><dt>재고·모집 한도 내 구매 가능</dt><dd>{{ selected.availableQuantity }}개</dd></div>
         </dl>
       </details>
     </template>

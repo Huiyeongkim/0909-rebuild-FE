@@ -108,6 +108,8 @@ function parseGroupBuy(value: unknown): GroupBuy {
     || typeof value.category !== 'string' || typeof value.title !== 'string'
     || typeof value.unitPrice !== 'number' || typeof value.targetQuantity !== 'number'
     || typeof value.maxQuantity !== 'number' || typeof value.paidQuantity !== 'number'
+    || !(value.availableQuantity === undefined || (typeof value.availableQuantity === 'number'
+      && Number.isSafeInteger(value.availableQuantity) && value.availableQuantity >= 0))
     || !(value.finalPaidQuantity === null || typeof value.finalPaidQuantity === 'number')
     || typeof value.startsAt !== 'string' || typeof value.endsAt !== 'string'
     || !statuses.includes(value.status as GroupBuyStatus)
@@ -561,6 +563,13 @@ export function requestMessage(error: unknown): string {
 
 function operatorOrdersPath(groupBuyId: number | null): string {
   return groupBuyId === null ? '/operator/direct-orders' : `/operator/group-buys/${groupBuyId}/orders`
+}
+
+export async function configureProductInventory(id: number, stockQuantity: number): Promise<Product> {
+  return parseProduct(await send(`/operator/products/${id}/inventory`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ stockQuantity }),
+  }, true))
 }
 
 export async function configureProductSale(id: number, input: ProductSaleInput): Promise<Product> {

@@ -1,6 +1,6 @@
 export interface ProductSaleInput {
   salePrice: number
-  stockQuantity: number
+  stockQuantity?: number
   saleEnabled: boolean
 }
 
@@ -94,6 +94,7 @@ export interface GroupBuy {
   targetQuantity: number
   maxQuantity: number
   paidQuantity: number
+  availableQuantity?: number
   finalPaidQuantity: number | null
   startsAt: string
   endsAt: string
