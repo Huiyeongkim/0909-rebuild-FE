@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../../api'
 import type { GroupBuy, GroupBuyPage } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
+import GroupBuyOffer from './GroupBuyOffer.vue'
 
 const props = defineProps<{ canPurchase: boolean; groupBuyId?: number }>()
 const emit = defineEmits<{
@@ -148,8 +149,7 @@ watch(() => props.groupBuyId, (id) => {
           </div>
           <h1 class="catalog-detail-title">{{ selected.productName }}</h1>
           <p class="catalog-detail-campaign">{{ selected.title }}</p>
-          <p class="catalog-detail-price">{{ selected.unitPrice.toLocaleString() }}<span>원</span></p>
-          <p class="catalog-detail-description">{{ selected.productDescription }}</p>
+          <GroupBuyOffer :group-buy="selected" />
 
           <section class="catalog-detail-progress" aria-labelledby="detail-progress-label">
             <div class="catalog-detail-progress-heading">

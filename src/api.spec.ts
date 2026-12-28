@@ -551,3 +551,35 @@ it('공구의 구매 가능 수량은 0을 허용하고 음수·소수는 거절
   await expect(getGroupBuy(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   await expect(getGroupBuy(7)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
+
+
+const linkedProductBuy = { id: 48, productId: 2, productName: '수세미', productDescription: '설명', category: '생활',
+  title: '수세미 공동구매', unitPrice: 7900, targetQuantity: 3, maxQuantity: 10, paidQuantity: 5,
+  finalPaidQuantity: 5, startsAt: '2026-12-01T00:00:00Z', endsAt: '2026-12-25T00:00:00Z',
+  status: 'SUCCEEDED', thumbnailUrl: null, detailImageUrls: [],
+  createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-25T00:00:00Z',
+  regularPrice: 12900, salePrice: 9900, productDetailAvailable: true }
+
+it('공구의 등록 정가와 공개 상품 가격을 받으며 구버전·미공개 응답도 허용한다', async () => {
+  const legacy = { ...linkedProductBuy, regularPrice: undefined, salePrice: undefined, productDetailAvailable: undefined }
+  const unpublished = { ...linkedProductBuy, regularPrice: null, salePrice: null, productDetailAvailable: false }
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify(linkedProductBuy)))
+    .mockResolvedValueOnce(new Response(JSON.stringify(legacy)))
+    .mockResolvedValueOnce(new Response(JSON.stringify(unpublished))))
+  expect(await getGroupBuy(48)).toEqual(linkedProductBuy)
+  expect(await getGroupBuy(48)).toMatchObject({ id: 48, unitPrice: 7900 })
+  expect(await getGroupBuy(48)).toEqual(unpublished)
+})
+
+it.each([
+  { regularPrice: -1 }, { regularPrice: 0 }, { regularPrice: '12900' },
+  { regularPrice: 12900.5 }, { regularPrice: Number.MAX_SAFE_INTEGER + 1 },
+  { salePrice: -1 }, { salePrice: 0 }, { salePrice: '9900' }, { salePrice: 9900.5 },
+  { salePrice: Number.MAX_SAFE_INTEGER + 1 },
+  { productDetailAvailable: 'true' }, { productDetailAvailable: null },
+  { unitPrice: 0 }, { unitPrice: 7900.5 }, { unitPrice: Number.MAX_SAFE_INTEGER + 1 },
+])('잘못된 공구 가격·상품 공개 정보 %j를 거절한다', async (invalid) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...linkedProductBuy, ...invalid }))))
+  await expect(getGroupBuy(48)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+})
