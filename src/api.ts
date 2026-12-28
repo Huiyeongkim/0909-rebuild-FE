@@ -433,10 +433,14 @@ export function productImageUrl(path: string): string {
   return `${apiBase}${path}`
 }
 
-export async function searchGroupBuys(q = '', page = 0): Promise<GroupBuyPage> {
+export async function searchGroupBuys(q = '', page = 0, productId?: number): Promise<GroupBuyPage> {
   const params = new URLSearchParams({ page: String(page) })
   if (q.trim()) params.set('q', q.trim())
-  return parseGroupBuyPage(await send(`/group-buys?${params}`))
+  if (productId !== undefined) params.set('productId', String(productId))
+  const result = parseGroupBuyPage(await send(`/group-buys?${params}`))
+  if (productId !== undefined && result.content.some((item) => item.productId !== productId
+    || item.status === 'DRAFT' || item.status === 'SCHEDULED')) return invalidResponse()
+  return result
 }
 
 export async function getGroupBuy(id: number): Promise<GroupBuy> {

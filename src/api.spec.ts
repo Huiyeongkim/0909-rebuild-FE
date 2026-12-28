@@ -583,3 +583,18 @@ it.each([
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...linkedProductBuy, ...invalid }))))
   await expect(getGroupBuy(48)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
 })
+
+
+it('공동구매 내역은 상품 ID와 페이지로 요청하고 다른 상품·비공개 결과를 거부한다', async () => {
+  const page = { content: [linkedProductBuy], totalElements: 21, totalPages: 2, number: 1 }
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(page), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  expect(await searchGroupBuys('', 1, 2)).toEqual(page)
+  expect(fetchMock).toHaveBeenCalledWith('/api/group-buys?page=1&productId=2',
+    expect.objectContaining({ credentials: 'include' }))
+  for (const changes of [{ productId: 3 }, { status: 'DRAFT' }, { status: 'SCHEDULED' }]) {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ...page,
+      content: [{ ...linkedProductBuy, ...changes }] }), { status: 200 }))
+    await expect(searchGroupBuys('', 1, 2)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  }
+})

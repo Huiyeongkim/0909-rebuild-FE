@@ -5,6 +5,8 @@ import { openTossPayment, tossConfigured } from '../orders/toss'
 import type { Address, GroupBuy, Order, PointBalance, Product } from '../../types'
 
 const props = defineProps<{ groupBuy?: GroupBuy; product?: Product }>()
+const directStock = computed(() => props.product
+  ? Math.max(0, (props.product.stockQuantity ?? 0) - (props.product.reservedQuantity ?? 0)) : undefined)
 const price = computed(() => props.groupBuy?.unitPrice ?? props.product?.salePrice ?? 0)
 const emit = defineEmits<{ 'session-expired': []; paid: [] }>()
 const addresses = ref<Address[]>([])
@@ -53,6 +55,10 @@ async function payWithToss(created: Order) {
 
 async function submit() {
   if (!props.groupBuy && !props.product) return
+  if (directStock.value !== undefined && quantity.value > directStock.value) {
+    error.value = '선택한 수량은 현재 구매할 수 없습니다. 수량을 줄이거나 상품을 새로고침해 주세요.'
+    return
+  }
   const available = balance.value?.availablePoints ?? 0
   if (!Number.isSafeInteger(quantity.value) || quantity.value < 1
     || !Number.isSafeInteger(totalPrice.value) || totalPrice.value < 1
@@ -119,7 +125,7 @@ onMounted(() => { void load() })
         </option>
       </select>
       <label for="checkout-quantity">수량</label>
-      <input id="checkout-quantity" v-model.number="quantity" type="number" min="1" step="1" required />
+      <input id="checkout-quantity" v-model.number="quantity" type="number" min="1" step="1" :max="directStock" required />
       <p class="muted">주문 금액 {{ Number.isFinite(totalPrice) ? totalPrice.toLocaleString() : '-' }}원</p>
       <label for="checkout-points">사용 포인트</label>
       <input id="checkout-points" v-model.number="pointAmount" type="number" min="0" step="1"
