@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { getGroupBuy, productImageUrl, requestMessage, searchGroupBuys } from '../../api'
 import type { GroupBuy, GroupBuyPage } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
@@ -16,6 +16,26 @@ const loading = ref(false)
 const error = ref('')
 const purchaseCompleted = ref(false)
 const failedImageIds = ref(new Set<number>())
+const progressQuantity = computed(() => selected.value?.finalPaidQuantity ?? selected.value?.paidQuantity ?? 0)
+const progressPercent = computed(() => selected.value && selected.value.targetQuantity > 0
+  ? Math.round(progressQuantity.value / selected.value.targetQuantity * 100) : 0)
+const progressLabel = computed(() => selected.value?.finalPaidQuantity != null ? '성립 판정 당시 수량' : '결제 완료 수량')
+const detailNotice = computed(() => {
+  const item = selected.value
+  if (!item) return ''
+  if (item.status === 'SUCCEEDED') return '모집이 종료된 공동구매입니다.'
+  if (item.status === 'FAILED') return '목표 수량에 도달하지 못해 종료되었습니다.'
+  if (item.status === 'CLOSING') return '남은 결제 대기 주문을 확인한 뒤 성공 여부가 확정됩니다.'
+  if (item.status === 'OPEN' && Date.now() >= new Date(item.endsAt).getTime()) return '모집 기간이 종료되었습니다. 마감 결과를 확인하고 있습니다.'
+  if (item.status === 'OPEN' && item.availableQuantity === 0) return '현재 구매 가능한 수량이 없습니다.'
+  return ''
+})
+
+function formatDeadline(value: string): string {
+  const date = new Date(value)
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 
 function markImageFailed(id: number) {
   failedImageIds.value = new Set([...failedImageIds.value, id])
@@ -111,29 +131,54 @@ watch(() => props.groupBuyId, (id) => {
 
     <template v-if="selected">
       <button class="catalog-back" type="button" @click="emit('show-list')">← 목록으로</button>
-      <article class="panel catalog-detail">
+      <article class="catalog-detail">
         <div class="catalog-detail-image">
           <img v-if="selected.thumbnailUrl && !failedImageIds.has(selected.id)"
             :src="productImageUrl(selected.thumbnailUrl)" :alt="`${selected.productName} 대표 이미지`"
             @error="markImageFailed(selected.id)" />
           <span v-else class="catalog-image-fallback">이미지 준비 중</span>
         </div>
-        <div>
-          <span class="catalog-detail-category">{{ selected.category }} · {{ statusText(selected.status) }}</span>
-          <h2>{{ selected.title }}</h2>
-          <p class="catalog-price">{{ selected.unitPrice.toLocaleString() }}원</p>
-          <p>{{ selected.productDescription }}</p>
-          <p>결제 완료 {{ selected.paidQuantity }}개 / 목표 {{ selected.targetQuantity }}개 · 최대 {{ selected.maxQuantity }}개</p>
-          <p v-if="selected.status === 'OPEN' && selected.availableQuantity !== undefined">
-            {{ selected.availableQuantity === 0 ? '현재 구매 가능한 수량이 없습니다.' : `현재 구매 가능 ${selected.availableQuantity}개` }}
-          </p>
-          <p v-if="selected.finalPaidQuantity !== null">
-            성립 판정 당시 {{ selected.finalPaidQuantity }}개 · {{ statusText(selected.status) }}
-          </p>
-          <p v-if="selected.status === 'CLOSING'" class="muted">
-            남은 결제 대기 주문을 확인한 뒤 성공 여부가 확정됩니다.
-          </p>
-          <p class="muted">모집 마감 {{ new Date(selected.endsAt).toLocaleString('ko-KR') }}</p>
+        <div class="catalog-detail-info">
+          <div class="catalog-detail-meta">
+            <span class="catalog-detail-category">{{ selected.category }}</span>
+            <span class="catalog-detail-status">
+              <span v-if="selected.status === 'SUCCEEDED'" aria-hidden="true">✓</span>
+              {{ selected.status === 'SUCCEEDED' ? '공구 성공' : statusText(selected.status) }}
+            </span>
+          </div>
+          <h1 class="catalog-detail-title">{{ selected.productName }}</h1>
+          <p class="catalog-detail-campaign">{{ selected.title }}</p>
+          <p class="catalog-detail-price">{{ selected.unitPrice.toLocaleString() }}<span>원</span></p>
+          <p class="catalog-detail-description">{{ selected.productDescription }}</p>
+
+          <section class="catalog-detail-progress" aria-labelledby="detail-progress-label">
+            <div class="catalog-detail-progress-heading">
+              <h2 id="detail-progress-label">목표 달성률</h2>
+              <strong>{{ progressPercent.toLocaleString() }}%</strong>
+            </div>
+            <div class="catalog-detail-progress-track" role="progressbar" aria-label="목표 수량 달성률"
+              :aria-valuenow="Math.min(100, progressPercent)" :aria-valuemin="0" :aria-valuemax="100"
+              :aria-valuetext="`${progressLabel} ${progressQuantity}개, 목표 ${selected.targetQuantity}개, 달성률 ${progressPercent}%`">
+              <span :style="{ width: `${Math.min(100, progressPercent)}%` }"></span>
+            </div>
+            <div class="catalog-detail-progress-caption">
+              <span>{{ selected.finalPaidQuantity !== null ? '성립 수량' : '결제 완료' }} {{ progressQuantity.toLocaleString() }}개 / 목표 {{ selected.targetQuantity.toLocaleString() }}개</span>
+              <span>최대 {{ selected.maxQuantity.toLocaleString() }}개</span>
+            </div>
+          </section>
+
+          <dl class="catalog-detail-facts">
+            <div><dt>현재 결제 수량</dt><dd>{{ selected.paidQuantity.toLocaleString() }}개</dd></div>
+            <div v-if="selected.status === 'OPEN' && selected.availableQuantity !== undefined">
+              <dt>현재 구매 가능</dt><dd>{{ selected.availableQuantity.toLocaleString() }}개</dd>
+            </div>
+            <div><dt>모집 마감</dt><dd><time :datetime="selected.endsAt">{{ formatDeadline(selected.endsAt) }}</time></dd></div>
+          </dl>
+          <p v-if="detailNotice" class="catalog-detail-notice" role="status">{{ detailNotice }}</p>
+          <div class="catalog-detail-actions">
+            <button class="button secondary" type="button" :disabled="loading"
+              @click="refreshSelected">모집 상태 새로고침</button>
+          </div>
         </div>
         <div v-if="selected.detailImageUrls.length" class="catalog-detail-images">
           <img v-for="(url, index) in selected.detailImageUrls" :key="url"
@@ -150,8 +195,6 @@ watch(() => props.groupBuyId, (id) => {
         <p>참여하려면 로그인이 필요합니다.</p>
         <button class="button" type="button" @click="emit('login-required')">로그인</button>
       </div>
-      <button class="button secondary refresh-button" type="button" :disabled="loading"
-        @click="refreshSelected">모집 상태 새로고침</button>
     </template>
 
     <template v-else-if="page">
