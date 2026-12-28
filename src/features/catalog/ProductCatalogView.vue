@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ApiRequestError, getPublicProduct, listPublicProducts, productImageUrl, requestMessage } from '../../api'
 import type { Product, ProductPage } from '../../types'
 import CheckoutPanel from './CheckoutPanel.vue'
+import ProductGroupBuyHistory from './ProductGroupBuyHistory.vue'
 const props = defineProps<{ productId?: number; canPurchase: boolean }>()
 const emit = defineEmits<{ 'open-product': [id: number]; 'show-list': []; 'login-required': []; 'session-expired': [] }>()
 const page = ref<ProductPage | null>(null)
@@ -10,7 +11,9 @@ const selected = ref<Product | null>(null)
 const loading = ref(false)
 const error = ref('')
 const checkout = ref(false)
+const imageFailed = ref(false)
 const available = computed(() => Math.max(0, (selected.value?.stockQuantity ?? 0) - (selected.value?.reservedQuantity ?? 0)))
+const purchaseLabel = computed(() => !selected.value?.saleEnabled ? '판매 중지' : available.value === 0 ? '품절' : '바로 구매')
 let request = 0
 async function load(number = 0) {
   const current = ++request
@@ -32,7 +35,7 @@ async function load(number = 0) {
     if (current === request) loading.value = false
   }
 }
-watch(() => props.productId, () => { selected.value = null; checkout.value = false; void load() }, { immediate: true })
+watch(() => props.productId, () => { selected.value = null; checkout.value = false; imageFailed.value = false; void load() }, { immediate: true })
 </script>
 
 <template>
@@ -42,22 +45,36 @@ watch(() => props.productId, () => { selected.value = null; checkout.value = fal
     <button v-if="error" class="button secondary" type="button" @click="load()">다시 불러오기</button>
     <template v-if="productId">
       <button class="catalog-back" type="button" @click="emit('show-list')">← 일반 상품</button>
-      <article v-if="selected" class="direct-product-detail">
-        <img v-if="selected.thumbnailUrl" class="direct-product-photo" :src="productImageUrl(selected.thumbnailUrl)" :alt="selected.name" />
-        <div>
-          <p class="eyebrow">{{ selected.category }} · 일반 구매</p>
-          <h1>{{ selected.name }}</h1>
-          <p class="direct-product-price">{{ selected.salePrice?.toLocaleString() }}원</p>
-          <p class="product-description">{{ selected.description }}</p>
-          <p>{{ !selected.saleEnabled ? '판매 중지' : available === 0 ? '품절' : `구매 가능 ${available}개` }}</p>
-          <p class="muted">결제 완료 후 가상 배송이 시작됩니다.</p>
-          <button v-if="!checkout" class="button" type="button"
-            :disabled="loading || !selected.saleEnabled || available === 0"
-            @click="canPurchase ? checkout = true : emit('login-required')">바로 구매</button>
+      <article v-if="selected" class="catalog-detail direct-product-detail">
+        <div class="catalog-detail-image">
+          <img v-if="selected.thumbnailUrl && !imageFailed" :src="productImageUrl(selected.thumbnailUrl)"
+            :alt="`${selected.name} 대표 이미지`" @error="imageFailed = true" />
+          <span v-else class="catalog-image-fallback">이미지 준비 중</span>
+        </div>
+        <div class="catalog-detail-info">
+          <div class="catalog-detail-meta">
+            <span class="catalog-detail-category">{{ selected.category }}</span>
+            <span class="catalog-detail-status">일반 구매</span>
+          </div>
+          <h1 class="catalog-detail-title">{{ selected.name }}</h1>
+          <p class="catalog-detail-price">{{ selected.salePrice?.toLocaleString() }}<span>원</span></p>
+          <p class="catalog-detail-description">{{ selected.description }}</p>
+          <dl class="catalog-detail-facts direct-product-facts">
+            <div><dt>배송 안내</dt><dd>결제 완료 후 가상 배송 시작</dd></div>
+          </dl>
+          <div v-if="!checkout" class="direct-product-purchase">
+            <button class="button direct-product-buy" type="button"
+              :disabled="loading || !selected.saleEnabled || available === 0"
+              @click="canPurchase ? checkout = true : emit('login-required')">{{ purchaseLabel }}</button>
+            <p class="direct-product-hint">{{ purchaseLabel === '바로 구매'
+              ? '수량과 배송지는 다음 단계에서 선택해요.'
+              : purchaseLabel === '품절' ? '현재 품절된 상품입니다.' : '현재 일반 판매가 중지된 상품입니다.' }}</p>
+          </div>
           <CheckoutPanel v-if="checkout && canPurchase" :key="selected.id" :product="selected"
             @session-expired="emit('session-expired')" @paid="load()" />
         </div>
-        <div class="direct-product-images">
+        <ProductGroupBuyHistory :key="selected.id" :product-id="selected.id" />
+        <div v-if="selected.detailImageUrls.length" class="catalog-detail-images">
           <img v-for="(url, index) in selected.detailImageUrls" :key="url" :src="productImageUrl(url)"
             :alt="`${selected.name} 상세 ${index + 1}`" />
         </div>
