@@ -28,14 +28,14 @@ async function load(number = 0) {
 
 function statusText(item: GroupBuy): string {
   if (item.status === 'OPEN' && Date.now() >= new Date(item.endsAt).getTime()) return '마감 확인 중'
-  return { DRAFT: '초안', SCHEDULED: '예약', OPEN: '모집 중', CLOSING: '마감 처리 중',
+  return { DRAFT: '초안', SCHEDULED: '시작 전', OPEN: '모집 중', CLOSING: '마감 처리 중',
     SUCCEEDED: '성공', FAILED: '실패' }[item.status]
 }
 
 function deadline(item: GroupBuy): string {
   const date = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit',
-    timeZone: 'Asia/Seoul' }).format(new Date(item.endsAt)).replace(/\.\s*/g, '.').replace(/\.$/, '')
-  return `${date} ${item.status === 'SUCCEEDED' || item.status === 'FAILED' ? '종료' : '마감'}`
+    timeZone: 'Asia/Seoul' }).format(new Date(item.status === 'SCHEDULED' ? item.startsAt : item.endsAt)).replace(/\.\s*/g, '.').replace(/\.$/, '')
+  return `${date} ${item.status === 'SCHEDULED' ? '시작 예정' : item.status === 'SUCCEEDED' || item.status === 'FAILED' ? '종료' : '마감'}`
 }
 
 watch(() => props.productId, () => { page.value = null; void load() }, { immediate: true })
@@ -46,7 +46,7 @@ onUnmounted(() => { request++ })
   <section class="product-group-history" aria-labelledby="product-group-history-title" :aria-busy="loading">
     <div class="product-group-history-heading">
       <h2 id="product-group-history-title">이 상품의 공동구매</h2>
-      <p class="muted">진행 중인 공구와 지난 내역을 확인하세요.</p>
+      <p class="muted">시작 전·진행 중인 공구와 지난 내역을 확인하세요.</p>
     </div>
     <p v-if="loading" class="muted" role="status">공동구매 내역을 불러오는 중입니다.</p>
     <div v-else-if="error" class="product-group-history-error">

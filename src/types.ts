@@ -295,3 +295,6 @@ export interface OrderPage {
   totalPages: number
   number: number
 }
+
+export type GroupBuyPhase = 'ONGOING' | 'UPCOMING' | 'CLOSED'
+export type ProductSaleStatus = 'SELLING' | 'SOLD_OUT' | 'PAUSED'

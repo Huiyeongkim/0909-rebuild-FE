@@ -3,7 +3,7 @@ import type { Address, AddressInput, GroupBuy, GroupBuyInput, GroupBuyPage, Grou
   OrderRecoveryPage, RefundExclusionPage,
   OrderStatus, OrderReturnStatus, PaymentStatus, PointBalance, SettlementCandidatePage,
   PointTransactionPage, Product, ProductImage, ProductInput, ShipmentStatus, SignupResponse } from './types'
-import type { ProductPage, ProductSaleInput } from './types'
+import type { GroupBuyPhase, ProductPage, ProductSaleInput, ProductSaleStatus } from './types'
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
@@ -433,13 +433,14 @@ export function productImageUrl(path: string): string {
   return `${apiBase}${path}`
 }
 
-export async function searchGroupBuys(q = '', page = 0, productId?: number): Promise<GroupBuyPage> {
+export async function searchGroupBuys(q = '', page = 0, productId?: number, phase?: GroupBuyPhase): Promise<GroupBuyPage> {
   const params = new URLSearchParams({ page: String(page) })
   if (q.trim()) params.set('q', q.trim())
   if (productId !== undefined) params.set('productId', String(productId))
+  if (phase) params.set('phase', phase)
   const result = parseGroupBuyPage(await send(`/group-buys?${params}`))
-  if (productId !== undefined && result.content.some((item) => item.productId !== productId
-    || item.status === 'DRAFT' || item.status === 'SCHEDULED')) return invalidResponse()
+  if (result.content.some((item) => item.status === 'DRAFT'
+    || (productId !== undefined && item.productId !== productId))) return invalidResponse()
   return result
 }
 
@@ -586,8 +587,10 @@ export async function configureProductSale(id: number, input: ProductSaleInput):
   return parseProduct(await send(`/operator/products/${id}/sale`, { method: 'PATCH', ...jsonBody(input) }, true))
 }
 
-export async function listPublicProducts(page = 0): Promise<ProductPage> {
-  const value = await send(`/products?page=${page}`)
+export async function listPublicProducts(page = 0, saleStatus?: ProductSaleStatus): Promise<ProductPage> {
+  const params = new URLSearchParams({ page: String(page) })
+  if (saleStatus) params.set('saleStatus', saleStatus)
+  const value = await send(`/products?${params}`)
   if (!isObject(value) || !Array.isArray(value.content) || typeof value.totalElements !== 'number'
     || typeof value.totalPages !== 'number' || typeof value.number !== 'number') return invalidResponse()
   return { content: value.content.map(parseProduct), totalElements: value.totalElements,
