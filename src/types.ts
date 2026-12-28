@@ -84,6 +84,9 @@ export interface AddressInput {
 export type GroupBuyStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSING' | 'SUCCEEDED' | 'FAILED'
 
 export interface GroupBuy {
+  regularPrice?: number | null
+  salePrice?: number | null
+  productDetailAvailable?: boolean
   id: number
   productId: number
   productName: string

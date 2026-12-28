@@ -106,7 +106,13 @@ function parseGroupBuy(value: unknown): GroupBuy {
   if (!isObject(value) || typeof value.id !== 'number' || typeof value.productId !== 'number'
     || typeof value.productName !== 'string' || typeof value.productDescription !== 'string'
     || typeof value.category !== 'string' || typeof value.title !== 'string'
-    || typeof value.unitPrice !== 'number' || typeof value.targetQuantity !== 'number'
+    || typeof value.unitPrice !== 'number' || !Number.isSafeInteger(value.unitPrice) || value.unitPrice <= 0
+    || !(value.regularPrice == null || (typeof value.regularPrice === 'number'
+      && Number.isSafeInteger(value.regularPrice) && value.regularPrice > 0))
+    || !(value.salePrice == null || (typeof value.salePrice === 'number'
+      && Number.isSafeInteger(value.salePrice) && value.salePrice > 0))
+    || !(value.productDetailAvailable === undefined || typeof value.productDetailAvailable === 'boolean')
+    || typeof value.targetQuantity !== 'number'
     || typeof value.maxQuantity !== 'number' || typeof value.paidQuantity !== 'number'
     || !(value.availableQuantity === undefined || (typeof value.availableQuantity === 'number'
       && Number.isSafeInteger(value.availableQuantity) && value.availableQuantity >= 0))

@@ -101,6 +101,24 @@ h2 { margin-bottom: 20px; font-size: 1.3rem; letter-spacing: -.025em; }
 .catalog-detail-price { margin: 28px 0 12px; font-size: 2.2rem; font-weight: 750; line-height: 1.2; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .catalog-detail-price > span { margin-left: 3px; font-size: 1.3rem; font-weight: 600; }
 .catalog-detail-description { margin: 0; color: #666; font-size: .9rem; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.catalog-detail-offer { margin-top: 28px; }
+.catalog-detail-regular-price { margin: 0 0 6px; color: var(--muted); font-size: .85rem; }
+.catalog-detail-price-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
+.catalog-detail-offer .catalog-detail-price { margin: 0; }
+.catalog-detail-discount { font-size: 1.75rem; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.catalog-detail-savings { margin: 10px 0 0; color: #666; font-size: .85rem; line-height: 1.5; }
+.catalog-detail-offer .catalog-detail-description { margin-top: 20px; }
+.catalog-related-product { display: flex; justify-content: space-between; gap: 16px 24px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); font-size: .85rem; line-height: 1.6; }
+.catalog-related-product-name { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.catalog-related-product-name > span, .catalog-related-product-link > span { color: #666; }
+.catalog-related-product-name strong { font-weight: 600; overflow-wrap: anywhere; word-break: keep-all; }
+.catalog-related-product-link { display: grid; align-content: start; justify-items: end; gap: 4px; flex-shrink: 0; }
+.catalog-related-product-link a { color: var(--ink); text-underline-offset: 4px; font-weight: 600; }
+.catalog-related-product-link a:hover { color: #666; }
+@media (max-width: 380px) {
+  .catalog-related-product { flex-direction: column; gap: 10px; }
+  .catalog-related-product-link { justify-items: start; }
+}
 .catalog-detail-progress { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--line); }
 .catalog-detail-progress-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .catalog-detail-progress-heading h2 { margin: 0; font-size: 1rem; font-weight: 600; }
