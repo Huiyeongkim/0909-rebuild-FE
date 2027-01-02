@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { demoLogin, listOperatorNotifications, login, logout, requestMessage, signup } from './api'
+import { ApiRequestError, getMyOperatorApplication, listOperatorApplications, listProducts, demoLogin, listOperatorNotifications, login, logout, requestMessage, signup } from './api'
 import type { DemoAccount } from './api'
 import { resolveSession } from './features/auth/session'
 import type { Session } from './features/auth/session'
@@ -40,6 +40,11 @@ const accountLabels: Record<AccountView, string> = {
 const route = useRoute()
 const router = useRouter()
 const sessionReady = ref(false)
+const sessionLoading = ref(false)
+const sessionError = ref('')
+const accountDataLoading = ref(false)
+const accountDataError = ref('')
+let sessionRequest = 0
 const sessionKind = ref<Session['kind']>('guest')
 const catalogKey = ref(0)
 const products = ref<Product[]>([])
@@ -186,21 +191,57 @@ async function signUp(email: string, password: string) {
   }
 }
 
-async function loadSession() {
-  pageError.value = ''
+async function loadAccountData(kind: Session['kind'], current: number) {
+  accountDataLoading.value = true
+  accountDataError.value = ''
+  products.value = []
+  memberApplication.value = null
+  adminApplications.value = []
+  try {
+    if (kind === 'operator') {
+      const result = await listProducts()
+      if (current === sessionRequest) products.value = result
+    } else if (kind === 'admin') {
+      const result = await listOperatorApplications()
+      if (current === sessionRequest) adminApplications.value = result
+    } else if (kind === 'member') {
+      const result = await getMyOperatorApplication().catch((error: unknown) => {
+        if (error instanceof ApiRequestError && error.status === 404) return null
+        throw error
+      })
+      if (current === sessionRequest) memberApplication.value = result
+    }
+  } catch (error) {
+    if (current === sessionRequest) accountDataError.value = requestMessage(error)
+  } finally {
+    if (current === sessionRequest) accountDataLoading.value = false
+  }
+}
+
+async function loadSession(): Promise<boolean> {
+  const current = ++sessionRequest
+  sessionLoading.value = true
+  sessionError.value = ''
   try {
     const session = await resolveSession()
+    if (current !== sessionRequest) return false
     sessionKind.value = session.kind
-    if (session.kind === 'operator') products.value = session.products
+    void loadAccountData(session.kind, current)
     if (session.kind === 'operator') void refreshUnreadNotifications()
     else unreadNotifications.value = null
-    if (session.kind === 'member') memberApplication.value = session.application
-    if (session.kind === 'admin') adminApplications.value = session.applications
-  } catch (error) {
-    pageError.value = requestMessage(error)
-    sessionKind.value = 'guest'
-  } finally {
     sessionReady.value = true
+    return true
+  } catch (error) {
+    if (current === sessionRequest) sessionError.value = requestMessage(error)
+    return false
+  } finally {
+    if (current === sessionRequest) sessionLoading.value = false
+  }
+}
+
+async function retrySession() {
+  if (await loadSession() && route.name === 'guest' && sessionKind.value !== 'guest') {
+    await router.replace(redirectAfterLogin())
   }
 }
 
@@ -211,8 +252,9 @@ async function signIn(email: string, password: string) {
   try {
     await login(email, password)
     const destination = redirectAfterLogin()
-    await loadSession()
-    await router.replace(destination)
+    sessionReady.value = false
+    sessionKind.value = 'guest'
+    if (await loadSession()) await router.replace(destination)
   } catch (error) {
     loginError.value = requestMessage(error)
   } finally {
@@ -226,8 +268,9 @@ async function signInDemo(account: DemoAccount) {
   try {
     await demoLogin(account)
     const destination = redirectAfterLogin()
-    await loadSession()
-    await router.replace(destination)
+    sessionReady.value = false
+    sessionKind.value = 'guest'
+    if (await loadSession()) await router.replace(destination)
   } catch (error) {
     pageError.value = requestMessage(error)
   } finally {
@@ -239,6 +282,11 @@ async function signOut() {
   pageError.value = ''
   try {
     await logout()
+    sessionRequest++
+    sessionLoading.value = false
+    sessionError.value = ''
+    accountDataLoading.value = false
+    accountDataError.value = ''
     products.value = []
     memberApplication.value = null
     adminApplications.value = []
@@ -296,14 +344,28 @@ function showOrders() {
 
     <main class="page-content">
       <p v-if="pageError" class="notice error" role="alert">{{ pageError }}</p>
+      <div v-if="sessionError" role="alert">
+        <p class="notice error">로그인 상태를 확인하지 못했습니다. {{ sessionError }}</p>
+        <button class="button secondary" type="button" :disabled="sessionLoading" @click="retrySession">
+          로그인 상태 다시 확인</button>
+      </div>
 
       <div v-if="view === 'loading'" class="center-panel" aria-live="polite">
-        <p>계정 정보를 불러오는 중입니다.</p>
+        <p>{{ sessionError ? '인증 상태를 다시 확인해 주세요.' : '계정 정보를 불러오는 중입니다.' }}</p>
       </div>
       <LoginForm v-else-if="view === 'guest'" :busy="loginBusy" :error="loginError"
         :success="signupSuccess" @login="signIn" @signup="showSignup" />
       <SignupForm v-else-if="view === 'signup'" :busy="signupBusy" :error="signupError"
         @signup="signUp" @login="showLogin" />
+      <div v-else-if="['operator', 'operator-buys', 'member', 'admin'].includes(view)
+        && (accountDataLoading || accountDataError)" class="center-panel">
+        <p v-if="accountDataLoading" role="status">화면 데이터를 불러오는 중입니다.</p>
+        <template v-else>
+          <p class="notice error" role="alert">{{ accountDataError }}</p>
+          <button class="button secondary" type="button" :disabled="sessionLoading" @click="loadSession">
+            화면 데이터 다시 불러오기</button>
+        </template>
+      </div>
       <div v-else-if="accountView" class="account-layout">
         <AccountNavigation :view="accountView" :role="sessionKind"
           :unread-notifications="unreadNotifications" @select="selectAccountView" />

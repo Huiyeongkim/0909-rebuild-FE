@@ -318,6 +318,14 @@ function jsonBody(value: unknown): RequestInit {
   }
 }
 
+export async function getSession(): Promise<{ role: 'MEMBER' | 'OPERATOR' | 'ADMIN' }> {
+  const value = await send('/auth/me')
+  if (!isObject(value) || (value.role !== 'MEMBER' && value.role !== 'OPERATOR' && value.role !== 'ADMIN')) {
+    return invalidResponse()
+  }
+  return { role: value.role }
+}
+
 export async function login(email: string, password: string): Promise<void> {
   await send('/auth/login', { method: 'POST', ...jsonBody({ email, password }) }, true)
 }

@@ -25,7 +25,8 @@ async function load(page = 0) {
 }
 
 function typeText(type: string): string {
-  return { SIGNUP_BONUS: '가입 적립' }[type] ?? type
+  return { SIGNUP_BONUS: '가입 적립', ORDER_SPEND: '포인트 사용', ORDER_REFUND: '포인트 반환',
+    PURCHASE_REWARD: '구매 적립', PURCHASE_REWARD_REVERSAL: '구매 적립 회수' }[type] ?? '기타 포인트 변동'
 }
 
 onMounted(() => { void load() })

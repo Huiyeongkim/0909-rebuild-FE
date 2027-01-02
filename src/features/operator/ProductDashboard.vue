@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ApiRequestError, configureProductInventory, configureProductSale, createProduct, deleteProduct, deleteProductImage, getProduct, listOwnGroupBuys, listProducts, productImageUrl,
   requestMessage, updateProduct, uploadProductImage } from '../../api'
 import type { GroupBuy, Product, ProductImage, ProductInput } from '../../types'
@@ -27,6 +27,8 @@ const canRegisterLegacyPrice = computed(() => !!selected.value && buysLoaded.val
   && hasPublishedBuy.value && selected.value.regularPrice === null)
 const busy = ref(false)
 const detailsLoading = ref(false)
+let detailRequest = 0
+onUnmounted(() => { detailRequest++ })
 const buysLoading = ref(true)
 const buysLoaded = ref(false)
 const error = ref('')
@@ -124,12 +126,14 @@ onMounted(() => {
 })
 
 async function selectProduct(productId: number, navigate = true) {
-  if (busy.value || detailsLoading.value) return
+  if (navigate && (busy.value || detailsLoading.value)) return
+  const current = ++detailRequest
+  selectedId.value = null
   detailsLoading.value = true
   error.value = ''
   try {
     const latest = await getProduct(productId)
-    if (!navigate && props.initialProductId !== productId) return
+    if (current !== detailRequest || (!navigate && props.initialProductId !== productId)) return
     products.value = products.value.some((item) => item.id === latest.id)
       ? products.value.map((item) => item.id === latest.id ? latest : item) : [...products.value, latest]
     setSelected(latest)
@@ -137,13 +141,14 @@ async function selectProduct(productId: number, navigate = true) {
     if (navigate) emit('open-product', productId)
     if (!buysLoaded.value) await loadBuys()
   } catch (cause) {
+    if (current !== detailRequest) return
     if (cause instanceof ApiRequestError && cause.status === 401) {
       emit('session-expired')
     } else {
       error.value = requestMessage(cause)
     }
   } finally {
-    detailsLoading.value = false
+    if (current === detailRequest) detailsLoading.value = false
   }
 }
 
@@ -162,6 +167,8 @@ async function refresh(selectedProductId: number | null = selectedId.value) {
 }
 
 function showList(navigate = true) {
+  detailRequest++
+  detailsLoading.value = false
   screen.value = 'list'
   error.value = ''
   success.value = ''
@@ -170,6 +177,8 @@ function showList(navigate = true) {
 }
 
 function showCreate(navigate = true) {
+  detailRequest++
+  detailsLoading.value = false
   screen.value = 'create'
   error.value = ''
   success.value = ''
@@ -295,6 +304,10 @@ async function removeImage(url: string) {
 }
 
 watch([() => props.initialProductId, () => props.initialScreen], ([id, nextScreen]) => {
+  if (nextScreen === 'create' || !id) {
+    detailRequest++
+    detailsLoading.value = false
+  }
   if (nextScreen === 'create') {
     if (screen.value !== 'create') showCreate(false)
   } else if (!id) {
@@ -312,6 +325,7 @@ watch([() => props.initialProductId, () => props.initialScreen], ([id, nextScree
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
     <p v-if="busy" class="muted" aria-live="polite">처리 중입니다.</p>
+    <p v-if="detailsLoading" class="muted" role="status">상품 정보를 불러오는 중입니다.</p>
 
     <section v-if="screen === 'list'">
       <div class="page-heading product-list-heading">

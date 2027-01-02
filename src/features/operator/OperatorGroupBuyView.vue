@@ -18,7 +18,7 @@ const emit = defineEmits<{
 const buys = ref<GroupBuy[]>([])
 const selectedId = ref<number | null>(null)
 const selected = computed(() => buys.value.find((item) => item.id === selectedId.value) ?? null)
-const screen = ref<'list' | 'detail' | 'form'>('list')
+const screen = ref<'list' | 'detail' | 'form' | 'not-found'>('list')
 const groupBuyFilter = ref<'all' | 'draft' | 'scheduled' | 'open' | 'ended'>('all')
 const filteredBuys = computed(() => buys.value.filter((item) => {
   if (groupBuyFilter.value === 'draft') return item.status === 'DRAFT'
@@ -102,7 +102,7 @@ function newDraft(navigate = true) {
 }
 
 function editDraft() {
-  if (!selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
+  if (!matchesRoute() || !selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
     || (selected.value.status === 'SCHEDULED' && new Date(selected.value.startsAt).getTime() <= Date.now())) return
   fillForm(selected.value)
   screen.value = 'form'
@@ -110,6 +110,16 @@ function editDraft() {
   error.value = ''
   success.value = ''
   emit('edit-group-buy', selected.value.id)
+}
+
+function showNotFound() {
+  selectedId.value = null
+  screen.value = 'not-found'
+  error.value = '공동구매를 찾을 수 없습니다.'
+}
+
+function matchesRoute(): boolean {
+  return selectedId.value !== null && selectedId.value === props.initialGroupBuyId
 }
 
 function editable(item: GroupBuy): boolean {
@@ -144,7 +154,7 @@ async function load() {
           else emit('open-group-buy', initial.id)
         }
       }
-      else error.value = '공동구매를 찾을 수 없습니다.'
+      else showNotFound()
     }
   } catch (cause) {
     handleError(cause)
@@ -183,6 +193,7 @@ function input(): GroupBuyInput | null {
 }
 
 async function save() {
+  if (props.initialScreen === 'edit' && !matchesRoute()) return
   const value = input()
   if (!value) return
   busy.value = true
@@ -203,7 +214,7 @@ async function save() {
 }
 
 async function schedule() {
-  if (!selected.value || !window.confirm('설정한 시작 시각에 공동구매를 자동 공개할까요?')) return
+  if (!matchesRoute() || !selected.value || !window.confirm('설정한 시작 시각에 공동구매를 자동 공개할까요?')) return
   busy.value = true
   error.value = ''
   success.value = ''
@@ -221,7 +232,7 @@ async function schedule() {
 }
 
 async function remove() {
-  if (!selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
+  if (!matchesRoute() || !selected.value || !['DRAFT', 'SCHEDULED'].includes(selected.value.status)
     || !window.confirm('이 공동구매를 삭제할까요?')) return
   busy.value = true
   error.value = ''
@@ -265,7 +276,11 @@ watch([() => props.initialGroupBuyId, () => props.initialScreen], ([id, nextScre
       else emit('open-group-buy', id)
     }
   }
-  else if (!loading.value) error.value = '공동구매를 찾을 수 없습니다.'
+  else {
+    selectedId.value = null
+    if (!loading.value) showNotFound()
+    else screen.value = 'list'
+  }
 })
 </script>
 
@@ -273,7 +288,10 @@ watch([() => props.initialGroupBuyId, () => props.initialScreen], ([id, nextScre
   <div class="dashboard group-buy-dashboard">
     <p v-if="error" class="notice error" role="alert">{{ error }}</p>
     <p v-if="success" class="notice success" role="status">{{ success }}</p>
-    <section v-if="screen === 'list'">
+    <section v-if="screen === 'not-found'">
+      <button class="catalog-back" type="button" @click="showList">← 내 공동구매</button>
+    </section>
+    <section v-else-if="screen === 'list'">
       <div class="page-heading group-buy-list-heading">
         <div>
           <h1>내 공동구매</h1>
