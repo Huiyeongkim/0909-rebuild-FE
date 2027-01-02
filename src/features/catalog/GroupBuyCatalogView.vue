@@ -97,10 +97,17 @@ async function select(id: number) {
 
 async function refreshSelected() {
   if (!selected.value) return
+  const id = selected.value.id
+  const current = ++request
+  loading.value = true
+  error.value = ''
   try {
-    selected.value = await getGroupBuy(selected.value.id)
+    const item = await getGroupBuy(id)
+    if (current === request && props.groupBuyId === id) selected.value = item
   } catch (cause) {
-    error.value = requestMessage(cause)
+    if (current === request && props.groupBuyId === id) error.value = requestMessage(cause)
+  } finally {
+    if (current === request && props.groupBuyId === id) loading.value = false
   }
 }
 

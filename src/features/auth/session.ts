@@ -1,36 +1,14 @@
-import { ApiRequestError, getMyOperatorApplication, listOperatorApplications, listProducts } from '../../api'
-import type { OperatorApplication, Product } from '../../types'
+import { ApiRequestError, getSession } from '../../api'
 
-export type Session =
-  | { kind: 'guest' }
-  | { kind: 'member'; application: OperatorApplication | null }
-  | { kind: 'admin'; applications: OperatorApplication[] }
-  | { kind: 'operator'; products: Product[] }
-
-function hasStatus(error: unknown, status: number): boolean {
-  return error instanceof ApiRequestError && error.status === status
-}
+export type Session = { kind: 'guest' | 'member' | 'admin' | 'operator' }
 
 export async function resolveSession(): Promise<Session> {
   try {
-    return { kind: 'operator', products: await listProducts() }
+    const { role } = await getSession()
+    const kinds = { MEMBER: 'member', OPERATOR: 'operator', ADMIN: 'admin' } as const
+    return { kind: kinds[role] }
   } catch (error) {
-    if (hasStatus(error, 401)) return { kind: 'guest' }
-    if (!hasStatus(error, 403)) throw error
-  }
-
-  try {
-    return { kind: 'admin', applications: await listOperatorApplications() }
-  } catch (error) {
-    if (hasStatus(error, 401)) return { kind: 'guest' }
-    if (!hasStatus(error, 403)) throw error
-  }
-
-  try {
-    return { kind: 'member', application: await getMyOperatorApplication() }
-  } catch (error) {
-    if (hasStatus(error, 401)) return { kind: 'guest' }
-    if (hasStatus(error, 404)) return { kind: 'member', application: null }
+    if (error instanceof ApiRequestError && error.status === 401) return { kind: 'guest' }
     throw error
   }
 }
