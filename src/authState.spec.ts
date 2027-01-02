@@ -10,6 +10,10 @@ vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')
 }))
 vi.mock('./features/operator/ProductDashboard.vue', () => ({ default: { template: '<div>상품 관리 화면</div>' } }))
 vi.mock('./features/admin/AdminApplicationView.vue', () => ({ default: { template: '<div>신청 관리 화면</div>' } }))
+vi.mock('./features/account/PointHistoryView.vue', () => ({ default: {
+  emits: ['session-expired'],
+  template: `<button @click="$emit('session-expired')">인증 재확인</button>`,
+} }))
 const apps: App[] = []
 const flush = async () => { await new Promise(resolve => setTimeout(resolve, 0)); await nextTick() }
 async function mount(path: string) {
@@ -68,6 +72,19 @@ it('재확인 오류 동안 기존 인증을 보존하고 실제 401일 때 로�
   click(root, '로그인 상태 다시 확인'); await flush()
   expect(router.currentRoute.value.path).toBe('/login')
   expect(router.currentRoute.value.query.redirect).toBe('/operator/products')
+})
+
+it('인증 재확인 실패가 진행 중인 업무 조회의 완료를 막지 않는다', async () => {
+  let resolveProducts!: (value: Awaited<ReturnType<typeof listProducts>>) => void
+  vi.mocked(listProducts).mockReturnValueOnce(new Promise(resolve => { resolveProducts = resolve }))
+  const { root, router } = await mount('/points')
+  vi.mocked(getSession).mockRejectedValueOnce(new ApiRequestError(500, 'SERVER_ERROR', '서버 오류'))
+  click(root, '인증 재확인'); await flush()
+  expect(root.textContent).toContain('로그인 상태를 확인하지 못했습니다.')
+  resolveProducts([]); await flush()
+  await router.push('/operator/products'); await flush()
+  expect(root.textContent).toContain('상품 관리 화면')
+  expect(root.textContent).not.toContain('화면 데이터를 불러오는 중입니다.')
 })
 
 it('로그인 성공 후 인증 확인이 실패해도 재시도로 원래 목적지에 진입한다', async () => {

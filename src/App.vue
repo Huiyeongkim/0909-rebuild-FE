@@ -45,6 +45,7 @@ const sessionError = ref('')
 const accountDataLoading = ref(false)
 const accountDataError = ref('')
 let sessionRequest = 0
+let accountDataRequest = 0
 const sessionKind = ref<Session['kind']>('guest')
 const catalogKey = ref(0)
 const products = ref<Product[]>([])
@@ -191,7 +192,8 @@ async function signUp(email: string, password: string) {
   }
 }
 
-async function loadAccountData(kind: Session['kind'], current: number) {
+async function loadAccountData(kind: Session['kind']) {
+  const current = ++accountDataRequest
   accountDataLoading.value = true
   accountDataError.value = ''
   products.value = []
@@ -200,21 +202,21 @@ async function loadAccountData(kind: Session['kind'], current: number) {
   try {
     if (kind === 'operator') {
       const result = await listProducts()
-      if (current === sessionRequest) products.value = result
+      if (current === accountDataRequest) products.value = result
     } else if (kind === 'admin') {
       const result = await listOperatorApplications()
-      if (current === sessionRequest) adminApplications.value = result
+      if (current === accountDataRequest) adminApplications.value = result
     } else if (kind === 'member') {
       const result = await getMyOperatorApplication().catch((error: unknown) => {
         if (error instanceof ApiRequestError && error.status === 404) return null
         throw error
       })
-      if (current === sessionRequest) memberApplication.value = result
+      if (current === accountDataRequest) memberApplication.value = result
     }
   } catch (error) {
-    if (current === sessionRequest) accountDataError.value = requestMessage(error)
+    if (current === accountDataRequest) accountDataError.value = requestMessage(error)
   } finally {
-    if (current === sessionRequest) accountDataLoading.value = false
+    if (current === accountDataRequest) accountDataLoading.value = false
   }
 }
 
@@ -226,7 +228,7 @@ async function loadSession(): Promise<boolean> {
     const session = await resolveSession()
     if (current !== sessionRequest) return false
     sessionKind.value = session.kind
-    void loadAccountData(session.kind, current)
+    void loadAccountData(session.kind)
     if (session.kind === 'operator') void refreshUnreadNotifications()
     else unreadNotifications.value = null
     sessionReady.value = true
@@ -283,6 +285,7 @@ async function signOut() {
   try {
     await logout()
     sessionRequest++
+    accountDataRequest++
     sessionLoading.value = false
     sessionError.value = ''
     accountDataLoading.value = false
