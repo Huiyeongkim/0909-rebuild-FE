@@ -35,9 +35,9 @@ beforeEach(() => {
     notifications: { content: [], number: 0, totalPages: 0, totalElements: 0 } })
 })
 afterEach(() => { apps.splice(0).forEach(app => app.unmount()); document.body.replaceChildren(); vi.resetAllMocks() })
-it.each(['server', 'network'])('최초 인증 %s 오류는 로그인으로 보내지 않고 재시도한다', async (kind) => {
-  vi.mocked(getSession).mockRejectedValueOnce(kind === 'server'
-    ? new ApiRequestError(500, 'SERVER_ERROR', '서버 오류') : new Error('offline'))
+it.each(['server', 'unavailable', 'network'])('최초 인증 %s 오류는 로그인으로 보내지 않고 재시도한다', async (kind) => {
+  vi.mocked(getSession).mockRejectedValueOnce(kind !== 'network'
+    ? new ApiRequestError(kind === 'unavailable' ? 503 : 500, 'SERVER_ERROR', '서버 오류') : new Error('offline'))
   const { root, router } = await mount('/operator/products')
   expect(router.currentRoute.value.path).toBe('/operator/products')
   expect(root.textContent).toContain('로그인 상태를 확인하지 못했습니다.')
