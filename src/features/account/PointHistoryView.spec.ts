@@ -25,3 +25,24 @@ it('실제 포인트 거래의 금액과 부호를 유지하면서 사용자용 
     expect(root.textContent).toContain('-100P')
   } finally { app.unmount() }
 })
+
+it.each([
+  { type: 'PURCHASE_REWARD', label: '구매 적립', amount: 1234, text: '+1,234P', className: 'point-positive' },
+  { type: 'PURCHASE_REWARD_REVERSAL', label: '구매 적립 회수', amount: -1234, text: '-1,234P', className: 'point-negative' },
+])('$type 내역의 유형·부호·금액·색상 클래스를 같은 행에 표시한다', async (item) => {
+  vi.mocked(getPointBalance).mockResolvedValue({ balance: 3000, reservedPoints: 0, availablePoints: 3000 })
+  vi.mocked(listPointTransactions).mockResolvedValue({
+    content: [{ id: 1, type: item.type, amount: item.amount, createdAt: '2027-01-02T00:00:00Z' }],
+    number: 0, totalPages: 1, totalElements: 1,
+  })
+  const root = document.createElement('div'); document.body.append(root)
+  const app = createApp(PointHistoryView); app.mount(root)
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0)); await nextTick()
+    const row = root.querySelector('.point-list li')!
+    expect(row.querySelector('div strong')?.textContent).toBe(item.label)
+    expect(row.querySelector(`.${item.className}`)?.textContent?.trim()).toBe(item.text)
+    expect(row.textContent).not.toContain(item.type)
+    expect(root.querySelector('[role="alert"]')).toBeNull()
+  } finally { app.unmount() }
+})

@@ -109,3 +109,32 @@ it('새 상품 조회가 실패하면 이전 상품의 관리 화면을 표시�
   expect(root.querySelector('[role="alert"]')).not.toBeNull()
   expect(root.querySelector('.product-detail-heading')).toBeNull()
 })
+
+it('이전 공구 새로고침 오류가 새 공구의 정상 상세를 덮지 않는다', async () => {
+  const props = reactive({ canPurchase: false, groupBuyId: 1 })
+  const root = await mount(GroupBuyCatalogView, props)
+  let fail!: (error: Error) => void
+  vi.mocked(getGroupBuy).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+    .mockResolvedValueOnce({ ...buy, id: 2, productName: '상품 B' })
+  ;[...root.querySelectorAll('button')].find(b => b.textContent?.trim() === '모집 상태 새로고침')!.click()
+  await flush(); props.groupBuyId = 2; await flush()
+  fail(new Error('이전 공구의 늦은 장애')); await flush()
+  expect(root.querySelector('h1')?.textContent).toBe('상품 B')
+  expect(root.querySelector('[role="alert"]')).toBeNull()
+})
+
+it('이전 상품 응답이 끝나도 최신 상품의 로딩을 끝내지 않는다', async () => {
+  let completeA!: (value: Product) => void
+  let completeB!: (value: Product) => void
+  vi.mocked(getProduct).mockReturnValueOnce(new Promise(resolve => { completeA = resolve }))
+    .mockReturnValueOnce(new Promise(resolve => { completeB = resolve }))
+  const props = reactive({ initialProducts: [product], initialProductId: 1, initialScreen: 'detail' })
+  const root = await mount(ProductDashboard, props)
+  props.initialProductId = 2; await flush()
+  completeA(product); await flush()
+  expect(root.textContent).toContain('상품 정보를 불러오는 중입니다.')
+  expect(root.querySelector('.product-detail-heading')).toBeNull()
+  completeB({ ...product, id: 2, name: '상품 B' }); await flush()
+  expect(root.querySelector('h1')?.textContent).toBe('상품 B')
+  expect(root.textContent).not.toContain('상품 정보를 불러오는 중입니다.')
+})
